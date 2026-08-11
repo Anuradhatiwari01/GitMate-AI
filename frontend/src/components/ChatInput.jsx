@@ -12,12 +12,12 @@ import { Send, Loader2 } from 'lucide-react';
 export default function ChatInput({ value, onChange, onSend, isLoading }) {
   const textareaRef = useRef(null);
 
-  // Auto-grow the textarea up to ~160px, then scroll
+  // Auto-grow up to ~200px (≈ 6 lines) then scroll — handles long error pastes
   useEffect(() => {
     const ta = textareaRef.current;
     if (!ta) return;
     ta.style.height = 'auto';
-    ta.style.height = `${Math.min(ta.scrollHeight, 160)}px`;
+    ta.style.height = `${Math.min(ta.scrollHeight, 200)}px`;
   }, [value]);
 
   const handleKeyDown = (e) => {
@@ -54,7 +54,7 @@ export default function ChatInput({ value, onChange, onSend, isLoading }) {
               flex-1 bg-transparent resize-none outline-none
               text-sm text-gray-800 dark:text-gray-200
               placeholder-gray-400 dark:placeholder-gray-600
-              leading-relaxed py-0.5 max-h-40
+              leading-relaxed py-0.5 max-h-[200px]
               disabled:opacity-50
               font-sans
             "

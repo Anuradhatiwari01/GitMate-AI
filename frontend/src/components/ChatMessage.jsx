@@ -1,12 +1,8 @@
-import { GitBranch, User, AlertTriangle } from 'lucide-react';
+import { GitBranch, User, AlertTriangle, WifiOff } from 'lucide-react';
 import CodeBlock from './CodeBlock';
 
 // ─── Markdown-lite parser ────────────────────────────────────────────────────
 
-/**
- * Splits raw content into alternating text/code segments.
- * Handles fenced code blocks: ```lang\n...\n```
- */
 function parseSegments(content) {
   const segments = [];
   const codeBlockRe = /```(\w*)\n?([\s\S]*?)```/g;
@@ -32,12 +28,7 @@ function parseSegments(content) {
   return segments;
 }
 
-/**
- * Renders inline markdown spans: **bold**, `code`, plain text.
- * Does NOT handle headings — those are handled at the block level.
- */
 function renderInline(text, keyPrefix) {
-  // Split on **bold** and `inline code` markers
   const parts = text.split(/(\*\*(?:[^*]|\*(?!\*))+\*\*|`[^`]+`)/g);
   return parts.map((part, i) => {
     const key = `${keyPrefix}-inline-${i}`;
@@ -70,22 +61,16 @@ function renderInline(text, keyPrefix) {
   });
 }
 
-/**
- * Classifies a single text line into a block type.
- * Returns { type, content } where content is the stripped text.
- */
 function classifyLine(line) {
-  if (!line.trim())                     return { type: 'blank' };
-  if (line.match(/^-{3,}$/) ||
-      line.match(/^\*{3,}$/))           return { type: 'hr' };
-  if (line.startsWith('# '))            return { type: 'h1', content: line.slice(2) };
-  if (line.startsWith('## '))           return { type: 'h2', content: line.slice(3) };
-  if (line.startsWith('### '))          return { type: 'h3', content: line.slice(4) };
-  // Standalone bold lines like **What happened?** — render as a heading-style bold paragraph
-  if (/^\*\*[^*]+\*\*[:\s]*$/.test(line.trim())) return { type: 'bold-heading', content: line.trim() };
-  if (line.startsWith('> '))            return { type: 'blockquote', content: line.slice(2) };
-  if (line.match(/^[-*] /))             return { type: 'bullet', content: line.slice(2) };
-  if (line.match(/^\d+\. /))            return {
+  if (!line.trim())                                          return { type: 'blank' };
+  if (line.match(/^-{3,}$/) || line.match(/^\*{3,}$/))      return { type: 'hr' };
+  if (line.startsWith('# '))                                 return { type: 'h1', content: line.slice(2) };
+  if (line.startsWith('## '))                                return { type: 'h2', content: line.slice(3) };
+  if (line.startsWith('### '))                               return { type: 'h3', content: line.slice(4) };
+  if (/^\*\*[^*]+\*\*[:\s]*$/.test(line.trim()))            return { type: 'bold-heading', content: line.trim() };
+  if (line.startsWith('> '))                                 return { type: 'blockquote', content: line.slice(2) };
+  if (line.match(/^[-*] /))                                  return { type: 'bullet', content: line.slice(2) };
+  if (line.match(/^\d+\. /))                                 return {
     type: 'numbered',
     num: line.match(/^(\d+)\./)[1],
     content: line.replace(/^\d+\. /, ''),
@@ -93,23 +78,10 @@ function classifyLine(line) {
   return { type: 'paragraph', content: line };
 }
 
-/**
- * Detects if a blockquote line is a warning (contains ⚠️ or "Warning:").
- */
 function isWarningLine(text) {
   return text.includes('⚠️') || /warning:/i.test(text);
 }
 
-/**
- * Renders a block of plain text with full Markdown-lite support:
- *  - Blank lines → spacing
- *  - --- / *** → horizontal rule
- *  - #, ##, ### headings
- *  - **Standalone bold line** → bold section heading
- *  - > blockquotes (with ⚠️ warning styling)
- *  - - / * bullets and numbered lists
- *  - Inline **bold** and `code` within any line
- */
 function renderTextBlock(text, blockKey) {
   const lines = text.split('\n');
   const elements = [];
@@ -125,9 +97,7 @@ function renderTextBlock(text, blockKey) {
         break;
 
       case 'hr':
-        elements.push(
-          <hr key={key} className="my-3 border-gray-200 dark:border-gray-700" />
-        );
+        elements.push(<hr key={key} className="my-3 border-gray-200 dark:border-gray-700" />);
         break;
 
       case 'h1':
@@ -154,7 +124,6 @@ function renderTextBlock(text, blockKey) {
         );
         break;
 
-      // **What happened?** style — bold standalone lines used as section headers in error analysis
       case 'bold-heading':
         elements.push(
           <p key={key} className="text-sm font-bold mt-3 mb-0.5 text-gray-900 dark:text-gray-100">
@@ -176,12 +145,7 @@ function renderTextBlock(text, blockKey) {
               }
             `}
           >
-            {warn && (
-              <AlertTriangle
-                size={14}
-                className="flex-shrink-0 mt-0.5 text-amber-500"
-              />
-            )}
+            {warn && <AlertTriangle size={14} className="flex-shrink-0 mt-0.5 text-amber-500" />}
             <span className={`text-sm leading-relaxed ${warn ? 'text-amber-800 dark:text-amber-300' : 'text-gray-600 dark:text-gray-400 italic'}`}>
               {renderInline(classified.content, key)}
             </span>
@@ -214,7 +178,7 @@ function renderTextBlock(text, blockKey) {
         );
         break;
 
-      default: // paragraph
+      default:
         elements.push(
           <p key={key} className="text-sm leading-relaxed my-0.5 text-gray-800 dark:text-gray-200">
             {renderInline(classified.content, key)}
@@ -226,14 +190,48 @@ function renderTextBlock(text, blockKey) {
   return elements;
 }
 
+// ─── Error bubble ─────────────────────────────────────────────────────────────
+
+function ErrorBubble({ message }) {
+  return (
+    <div className="flex justify-center">
+      <div className="
+        flex items-start gap-3
+        px-4 py-3 rounded-2xl
+        max-w-[90%] sm:max-w-[80%]
+        bg-red-50 dark:bg-red-950/30
+        border border-red-200 dark:border-red-800/50
+        shadow-sm
+      ">
+        <div className="flex-shrink-0 mt-0.5">
+          <WifiOff size={14} className="text-red-500" />
+        </div>
+        <div>
+          <p className="text-xs font-semibold text-red-600 dark:text-red-400 mb-0.5 uppercase tracking-wide">
+            Connection Error
+          </p>
+          <p className="text-sm text-red-700 dark:text-red-300 leading-relaxed">
+            {message.content}
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ─── Component ───────────────────────────────────────────────────────────────
 
 /**
- * ChatMessage — renders a single user or AI message bubble.
- * Props: message { id, role ('user'|'assistant'), content, timestamp }
+ * ChatMessage — renders a single message bubble.
+ * Handles role: 'user', 'assistant', or 'error'.
  */
 export default function ChatMessage({ message }) {
-  const isUser = message.role === 'user';
+  // ── Error bubble ──────────────────────────────────────────────────────────
+  if (message.role === 'error') {
+    return <ErrorBubble message={message} />;
+  }
+
+  const isUser   = message.role === 'user';
   const segments = isUser ? null : parseSegments(message.content);
 
   return (

@@ -6,31 +6,37 @@ import { sendMessageToBackend } from '../services/chatApi';
 // ─── Helper ───────────────────────────────────────────────────────────────────
 
 /**
- * Strips internal UI fields (id, timestamp) so the backend only
- * receives the { role, content } pairs it expects.
+ * Strips UI-only fields and filters out role:'error' messages before
+ * sending to the backend (Pydantic only accepts user/assistant/system).
  */
 function toApiMessages(messages) {
-  return messages.map(({ role, content }) => ({ role, content }));
+  return messages
+    .filter(m => m.role === 'user' || m.role === 'assistant')
+    .map(({ role, content }) => ({ role, content }));
 }
 
-// ─── ChatPage Component ───────────────────────────────────────────────────────
+// ─── ChatPage ─────────────────────────────────────────────────────────────────
 
 /**
  * ChatPage — owns all chat state and orchestrates Sidebar + ChatWindow.
- * API calls flow: ChatPage → chatApi.js → FastAPI /api/chat → Groq → response.
+ *
+ * Props (sidebar state is owned by App so the header hamburger can control it):
+ *   sidebarOpen    bool
+ *   onOpenSidebar  fn
+ *   onCloseSidebar fn
  */
-export default function ChatPage() {
-  const [chats, setChats] = useState([]);        // Sidebar conversation list
+export default function ChatPage({ sidebarOpen, onOpenSidebar, onCloseSidebar }) {
+  const [chats, setChats]           = useState([]);
   const [activeChatId, setActiveChatId] = useState(null);
-  const [messages, setMessages] = useState([]);  // Current conversation messages
-  const [input, setInput] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
+  const [messages, setMessages]     = useState([]);
+  const [input, setInput]           = useState('');
+  const [isLoading, setIsLoading]   = useState(false);
 
   // ── Core send logic ────────────────────────────────────────────────────────
   const sendMessage = useCallback(async (content) => {
     if (!content.trim() || isLoading) return;
 
-    // On the very first message, create a new sidebar entry
+    // First message in session → create sidebar entry
     let chatId = activeChatId;
     if (!chatId) {
       chatId = `chat-${Date.now()}`;
@@ -48,54 +54,37 @@ export default function ChatPage() {
       timestamp: Date.now(),
     };
 
-    // Optimistically add the user message and clear the input immediately
     setMessages(prev => [...prev, userMsg]);
     setInput('');
     setIsLoading(true);
 
-    // ── Real API call ──────────────────────────────────────────────────────
-    let aiContent;
+    // ── API call ──────────────────────────────────────────────────────────
     try {
-      // Include the new userMsg in the history — we can't read the updated
-      // state here yet (React batches state updates), so we construct
-      // the array manually from the previous messages + the new one.
       const historyForApi = toApiMessages([...messages, userMsg]);
-      aiContent = await sendMessageToBackend(historyForApi);
-    } catch (error) {
-      // Surface connection/API errors inline as an AI message
-      // so the user sees what went wrong without a jarring alert.
-      aiContent = [
-        '**Something went wrong connecting to GitMate AI.**',
-        '',
-        `> ${error.message}`,
-        '',
-        'Make sure the backend server is running:',
-        '```bash',
-        'cd backend',
-        '.venv\\Scripts\\uvicorn app.main:app --reload',
-        '```',
-      ].join('\n');
-    }
-    // ──────────────────────────────────────────────────────────────────────
+      const aiContent = await sendMessageToBackend(historyForApi);
 
-    const aiMsg = {
-      id: `msg-ai-${Date.now()}`,
-      role: 'assistant',
-      content: aiContent,
-      timestamp: Date.now(),
-    };
-    setMessages(prev => [...prev, aiMsg]);
-    setIsLoading(false);
+      setMessages(prev => [...prev, {
+        id: `msg-ai-${Date.now()}`,
+        role: 'assistant',
+        content: aiContent,
+        timestamp: Date.now(),
+      }]);
+    } catch (error) {
+      // Render connection/API errors as a visually distinct error bubble
+      setMessages(prev => [...prev, {
+        id: `msg-error-${Date.now()}`,
+        role: 'error',
+        content: 'Unable to connect to GitMate AI. Please check your connection or try again later.',
+        timestamp: Date.now(),
+      }]);
+    } finally {
+      setIsLoading(false);
+    }
   }, [activeChatId, isLoading, messages]);
 
   // ── Handlers ───────────────────────────────────────────────────────────────
-  const handleSend = useCallback(() => {
-    sendMessage(input);
-  }, [input, sendMessage]);
-
-  const handleSuggestionClick = useCallback((prompt) => {
-    sendMessage(prompt);
-  }, [sendMessage]);
+  const handleSend            = useCallback(() => sendMessage(input), [input, sendMessage]);
+  const handleSuggestionClick = useCallback((p) => sendMessage(p), [sendMessage]);
 
   const handleNewChat = useCallback(() => {
     setActiveChatId(null);
@@ -103,14 +92,14 @@ export default function ChatPage() {
     setInput('');
   }, []);
 
-  const handleSelectChat = useCallback((chatId) => {
-    // Future: load persisted messages for this chatId from storage
-    setActiveChatId(chatId);
+  const handleSelectChat = useCallback((id) => {
+    setActiveChatId(id);
+    // Future: load persisted session from storage
   }, []);
 
-  const handleDeleteChat = useCallback((chatId) => {
-    setChats(prev => prev.filter(c => c.id !== chatId));
-    if (activeChatId === chatId) {
+  const handleDeleteChat = useCallback((id) => {
+    setChats(prev => prev.filter(c => c.id !== id));
+    if (activeChatId === id) {
       setActiveChatId(null);
       setMessages([]);
     }
@@ -125,6 +114,8 @@ export default function ChatPage() {
         onNewChat={handleNewChat}
         onSelectChat={handleSelectChat}
         onDeleteChat={handleDeleteChat}
+        isOpen={sidebarOpen}
+        onClose={onCloseSidebar}
       />
       <ChatWindow
         messages={messages}
@@ -132,6 +123,7 @@ export default function ChatPage() {
         onInputChange={setInput}
         onSend={handleSend}
         onSuggestionClick={handleSuggestionClick}
+        onOpenSidebar={onOpenSidebar}
         isLoading={isLoading}
       />
     </div>

@@ -4,6 +4,8 @@ import ChatMessage from './ChatMessage';
 import ChatInput from './ChatInput';
 import SuggestionCard from './SuggestionCard';
 
+// ─── Suggestions ──────────────────────────────────────────────────────────────
+
 const SUGGESTIONS = [
   {
     icon: '💥',
@@ -37,16 +39,19 @@ const SUGGESTIONS = [
   },
 ];
 
+// ─── ChatWindow ───────────────────────────────────────────────────────────────
+
 /**
  * ChatWindow — the main content pane.
- * Shows either the welcome screen (no messages) or the live chat feed.
+ * Shows the welcome screen (empty state) or the live message feed.
  *
  * Props:
  *   messages         [{ id, role, content, timestamp }]
  *   input            string
  *   onInputChange    fn(string)
- *   onSend           fn()       — submits the current input value
- *   onSuggestionClick fn(string) — sends a suggestion prompt directly
+ *   onSend           fn()
+ *   onSuggestionClick fn(string)
+ *   onOpenSidebar    fn  — lets the empty state show a menu hint on mobile
  *   isLoading        bool
  */
 export default function ChatWindow({
@@ -60,19 +65,19 @@ export default function ChatWindow({
   const messagesEndRef = useRef(null);
   const isEmpty = messages.length === 0;
 
-  // Scroll to bottom on every new message
+  // ── Auto-scroll ────────────────────────────────────────────────────────────
+  // Fire on both new messages AND when isLoading changes so the typing
+  // indicator is always visible as soon as it appears.
   useEffect(() => {
-    if (!isEmpty) {
-      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-    }
-  }, [messages, isEmpty]);
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, isLoading]);
 
   return (
-    <main className="flex-1 h-full flex flex-col overflow-hidden bg-white dark:bg-gray-950">
+    <main className="flex-1 h-full flex flex-col overflow-hidden bg-white dark:bg-gray-950 min-w-0">
 
       {isEmpty ? (
-        /* ── Welcome Screen ──────────────────────────────────── */
-        <div className="flex-1 flex flex-col items-center justify-center overflow-y-auto px-6 py-10">
+        /* ── Welcome Screen ─────────────────────────────────────── */
+        <div className="flex-1 flex flex-col items-center justify-center overflow-y-auto px-4 sm:px-6 py-10">
           <div className="w-full max-w-2xl">
 
             {/* Hero */}
@@ -86,10 +91,10 @@ export default function ChatWindow({
                 <GitBranch size={28} className="text-white" />
               </div>
 
-              <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-white mb-3">
+              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-gray-900 dark:text-white mb-3">
                 Welcome to GitMate AI
               </h1>
-              <p className="text-gray-500 dark:text-gray-400 text-base leading-relaxed max-w-md mx-auto">
+              <p className="text-gray-500 dark:text-gray-400 text-sm sm:text-base leading-relaxed max-w-md mx-auto">
                 Your specialized Git &amp; GitHub learning companion.
                 Ask anything — from basic concepts to complex workflows.
               </p>
@@ -121,7 +126,7 @@ export default function ChatWindow({
               ">
                 Quick Start
               </p>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {SUGGESTIONS.map(s => (
                   <SuggestionCard
                     key={s.prompt}
@@ -136,16 +141,17 @@ export default function ChatWindow({
           </div>
         </div>
       ) : (
-        /* ── Message Feed ────────────────────────────────────── */
-        <div className="flex-1 overflow-y-auto px-4 py-6">
+        /* ── Message Feed ──────────────────────────────────────────── */
+        <div className="flex-1 overflow-y-auto px-3 sm:px-4 py-6">
           <div className="max-w-3xl mx-auto space-y-6">
             {messages.map(msg => (
               <ChatMessage key={msg.id} message={msg} />
             ))}
 
-            {/* AI typing indicator */}
+            {/* Typing indicator */}
             {isLoading && (
-              <div className="flex gap-3">
+              <div className="flex gap-3 items-end">
+                {/* Avatar */}
                 <div className="
                   flex-shrink-0 w-8 h-8 rounded-full
                   bg-white dark:bg-gray-900
@@ -154,17 +160,23 @@ export default function ChatWindow({
                 ">
                   <GitBranch size={14} className="text-indigo-500" />
                 </div>
+
+                {/* Pulsing bubble */}
                 <div className="
-                  px-4 py-3 rounded-2xl rounded-tl-sm
+                  px-4 py-3.5 rounded-2xl rounded-tl-sm
                   bg-gray-100 dark:bg-gray-800/70
                   border border-gray-200 dark:border-gray-700/60
                 ">
-                  <div className="flex items-center gap-1.5 h-4">
-                    {[0, 150, 300].map(delay => (
+                  <div className="flex items-center gap-1" aria-label="GitMate is thinking">
+                    {[0, 160, 320].map(delay => (
                       <span
                         key={delay}
-                        className="w-1.5 h-1.5 rounded-full bg-indigo-400 animate-bounce"
-                        style={{ animationDelay: `${delay}ms` }}
+                        className="
+                          block w-1.5 h-1.5 rounded-full
+                          bg-indigo-400 dark:bg-indigo-500
+                          animate-bounce
+                        "
+                        style={{ animationDelay: `${delay}ms`, animationDuration: '1s' }}
                       />
                     ))}
                   </div>
@@ -172,12 +184,13 @@ export default function ChatWindow({
               </div>
             )}
 
+            {/* Scroll anchor */}
             <div ref={messagesEndRef} />
           </div>
         </div>
       )}
 
-      {/* ── Input ────────────────────────────────────────────── */}
+      {/* ── Input ──────────────────────────────────────────────────── */}
       <ChatInput
         value={input}
         onChange={onInputChange}
