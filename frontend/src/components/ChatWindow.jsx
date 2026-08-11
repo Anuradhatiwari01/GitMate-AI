@@ -1,0 +1,165 @@
+import { useEffect, useRef } from 'react';
+import { GitBranch } from 'lucide-react';
+import ChatMessage from './ChatMessage';
+import ChatInput from './ChatInput';
+import SuggestionCard from './SuggestionCard';
+
+const SUGGESTIONS = [
+  { icon: '🔀', category: 'Learn',     prompt: 'What is git rebase and when should I use it?' },
+  { icon: '🐛', category: 'Debug',     prompt: 'Why is my git push failing?' },
+  { icon: '🌿', category: 'Commands',  prompt: 'How do I create and push a new branch?' },
+  { icon: '⚡', category: 'Understand', prompt: 'What is the difference between merge and rebase?' },
+  { icon: '💥', category: 'Errors',    prompt: 'Explain merge conflicts and how to fix them' },
+  { icon: '↩️', category: 'Undo',      prompt: 'How do I undo my last commit?' },
+];
+
+/**
+ * ChatWindow — the main content pane.
+ * Shows either the welcome screen (no messages) or the live chat feed.
+ *
+ * Props:
+ *   messages         [{ id, role, content, timestamp }]
+ *   input            string
+ *   onInputChange    fn(string)
+ *   onSend           fn()       — submits the current input value
+ *   onSuggestionClick fn(string) — sends a suggestion prompt directly
+ *   isLoading        bool
+ */
+export default function ChatWindow({
+  messages,
+  input,
+  onInputChange,
+  onSend,
+  onSuggestionClick,
+  isLoading,
+}) {
+  const messagesEndRef = useRef(null);
+  const isEmpty = messages.length === 0;
+
+  // Scroll to bottom on every new message
+  useEffect(() => {
+    if (!isEmpty) {
+      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [messages, isEmpty]);
+
+  return (
+    <main className="flex-1 h-full flex flex-col overflow-hidden bg-white dark:bg-gray-950">
+
+      {isEmpty ? (
+        /* ── Welcome Screen ──────────────────────────────────── */
+        <div className="flex-1 flex flex-col items-center justify-center overflow-y-auto px-6 py-10">
+          <div className="w-full max-w-2xl">
+
+            {/* Hero */}
+            <div className="text-center mb-10">
+              <div className="
+                inline-flex items-center justify-center
+                w-16 h-16 rounded-2xl mb-5
+                bg-gradient-to-br from-indigo-500 to-purple-600
+                shadow-xl shadow-indigo-500/30
+              ">
+                <GitBranch size={28} className="text-white" />
+              </div>
+
+              <h1 className="text-3xl font-bold tracking-tight text-gray-900 dark:text-white mb-3">
+                Welcome to GitMate AI
+              </h1>
+              <p className="text-gray-500 dark:text-gray-400 text-base leading-relaxed max-w-md mx-auto">
+                Your specialized Git &amp; GitHub learning companion.
+                Ask anything — from basic concepts to complex workflows.
+              </p>
+
+              {/* Feature pills */}
+              <div className="flex flex-wrap justify-center gap-2 mt-5">
+                {['Understand Git', 'Debug errors', 'Generate commands', 'Learn by doing'].map(tag => (
+                  <span
+                    key={tag}
+                    className="
+                      px-3 py-1 rounded-full text-xs font-medium
+                      bg-indigo-50 dark:bg-indigo-950/50
+                      text-indigo-600 dark:text-indigo-400
+                      border border-indigo-100 dark:border-indigo-900/60
+                    "
+                  >
+                    {tag}
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            {/* Suggestion grid */}
+            <div>
+              <p className="
+                text-[11px] font-semibold uppercase tracking-widest
+                text-gray-400 dark:text-gray-600
+                text-center mb-4 select-none
+              ">
+                Quick Start
+              </p>
+              <div className="grid grid-cols-2 gap-3">
+                {SUGGESTIONS.map(s => (
+                  <SuggestionCard
+                    key={s.prompt}
+                    icon={s.icon}
+                    category={s.category}
+                    prompt={s.prompt}
+                    onClick={onSuggestionClick}
+                  />
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : (
+        /* ── Message Feed ────────────────────────────────────── */
+        <div className="flex-1 overflow-y-auto px-4 py-6">
+          <div className="max-w-3xl mx-auto space-y-6">
+            {messages.map(msg => (
+              <ChatMessage key={msg.id} message={msg} />
+            ))}
+
+            {/* AI typing indicator */}
+            {isLoading && (
+              <div className="flex gap-3">
+                <div className="
+                  flex-shrink-0 w-8 h-8 rounded-full
+                  bg-white dark:bg-gray-900
+                  border border-gray-200 dark:border-gray-700
+                  flex items-center justify-center shadow-sm
+                ">
+                  <GitBranch size={14} className="text-indigo-500" />
+                </div>
+                <div className="
+                  px-4 py-3 rounded-2xl rounded-tl-sm
+                  bg-gray-100 dark:bg-gray-800/70
+                  border border-gray-200 dark:border-gray-700/60
+                ">
+                  <div className="flex items-center gap-1.5 h-4">
+                    {[0, 150, 300].map(delay => (
+                      <span
+                        key={delay}
+                        className="w-1.5 h-1.5 rounded-full bg-indigo-400 animate-bounce"
+                        style={{ animationDelay: `${delay}ms` }}
+                      />
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div ref={messagesEndRef} />
+          </div>
+        </div>
+      )}
+
+      {/* ── Input ────────────────────────────────────────────── */}
+      <ChatInput
+        value={input}
+        onChange={onInputChange}
+        onSend={onSend}
+        isLoading={isLoading}
+      />
+    </main>
+  );
+}
