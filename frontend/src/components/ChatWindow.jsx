@@ -5,12 +5,36 @@ import ChatInput from './ChatInput';
 import SuggestionCard from './SuggestionCard';
 
 const SUGGESTIONS = [
-  { icon: '🔀', category: 'Learn',     prompt: 'What is git rebase and when should I use it?' },
-  { icon: '🐛', category: 'Debug',     prompt: 'Why is my git push failing?' },
-  { icon: '🌿', category: 'Commands',  prompt: 'How do I create and push a new branch?' },
-  { icon: '⚡', category: 'Understand', prompt: 'What is the difference between merge and rebase?' },
-  { icon: '💥', category: 'Errors',    prompt: 'Explain merge conflicts and how to fix them' },
-  { icon: '↩️', category: 'Undo',      prompt: 'How do I undo my last commit?' },
+  {
+    icon: '💥',
+    category: 'Analyze Error',
+    prompt: '! [rejected] main -> main (non-fast-forward)\nerror: failed to push some refs to \'origin\'',
+  },
+  {
+    icon: '🌿',
+    category: 'Generate Commands',
+    prompt: 'I want to create a new branch called feature/login, make some commits, and push it to GitHub.',
+  },
+  {
+    icon: '🔀',
+    category: 'Learn Git',
+    prompt: 'What is git rebase and when should I use it instead of merge?',
+  },
+  {
+    icon: '⚠️',
+    category: 'Analyze Error',
+    prompt: 'error: Your local changes to the following files would be overwritten by merge',
+  },
+  {
+    icon: '↩️',
+    category: 'Solve Problem',
+    prompt: 'I accidentally committed sensitive credentials to my repo. What should I do?',
+  },
+  {
+    icon: '⚡',
+    category: 'Understand',
+    prompt: 'What is the difference between git fetch and git pull?',
+  },
 ];
 
 /**

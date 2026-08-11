@@ -1,4 +1,4 @@
-import { GitBranch, User } from 'lucide-react';
+import { GitBranch, User, AlertTriangle } from 'lucide-react';
 import CodeBlock from './CodeBlock';
 
 // ─── Markdown-lite parser ────────────────────────────────────────────────────
@@ -33,19 +33,23 @@ function parseSegments(content) {
 }
 
 /**
- * Renders inline markdown: **bold**, `code`, plain text.
+ * Renders inline markdown spans: **bold**, `code`, plain text.
+ * Does NOT handle headings — those are handled at the block level.
  */
 function renderInline(text, keyPrefix) {
-  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+  // Split on **bold** and `inline code` markers
+  const parts = text.split(/(\*\*(?:[^*]|\*(?!\*))+\*\*|`[^`]+`)/g);
   return parts.map((part, i) => {
     const key = `${keyPrefix}-inline-${i}`;
-    if (part.startsWith('**') && part.endsWith('**')) {
+
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
       return (
         <strong key={key} className="font-semibold text-gray-900 dark:text-gray-100">
           {part.slice(2, -2)}
         </strong>
       );
     }
+
     if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
       return (
         <code
@@ -54,26 +58,57 @@ function renderInline(text, keyPrefix) {
             px-1.5 py-0.5 rounded
             bg-gray-200 dark:bg-gray-700
             text-indigo-600 dark:text-indigo-300
-            text-[0.8em] font-mono
+            text-[0.8em] font-mono leading-none
           "
         >
           {part.slice(1, -1)}
         </code>
       );
     }
+
     return <span key={key}>{part}</span>;
   });
 }
 
 /**
- * Renders a block of text with support for:
+ * Classifies a single text line into a block type.
+ * Returns { type, content } where content is the stripped text.
+ */
+function classifyLine(line) {
+  if (!line.trim())                     return { type: 'blank' };
+  if (line.match(/^-{3,}$/) ||
+      line.match(/^\*{3,}$/))           return { type: 'hr' };
+  if (line.startsWith('# '))            return { type: 'h1', content: line.slice(2) };
+  if (line.startsWith('## '))           return { type: 'h2', content: line.slice(3) };
+  if (line.startsWith('### '))          return { type: 'h3', content: line.slice(4) };
+  // Standalone bold lines like **What happened?** — render as a heading-style bold paragraph
+  if (/^\*\*[^*]+\*\*[:\s]*$/.test(line.trim())) return { type: 'bold-heading', content: line.trim() };
+  if (line.startsWith('> '))            return { type: 'blockquote', content: line.slice(2) };
+  if (line.match(/^[-*] /))             return { type: 'bullet', content: line.slice(2) };
+  if (line.match(/^\d+\. /))            return {
+    type: 'numbered',
+    num: line.match(/^(\d+)\./)[1],
+    content: line.replace(/^\d+\. /, ''),
+  };
+  return { type: 'paragraph', content: line };
+}
+
+/**
+ * Detects if a blockquote line is a warning (contains ⚠️ or "Warning:").
+ */
+function isWarningLine(text) {
+  return text.includes('⚠️') || /warning:/i.test(text);
+}
+
+/**
+ * Renders a block of plain text with full Markdown-lite support:
  *  - Blank lines → spacing
- *  - # / ## headings
- *  - > blockquotes
- *  - - / * bullet lists
- *  - Numbered lists (1. 2. ...)
- *  - ⚠️ warning lines (lines starting with >)
- *  - Inline bold + inline code
+ *  - --- / *** → horizontal rule
+ *  - #, ##, ### headings
+ *  - **Standalone bold line** → bold section heading
+ *  - > blockquotes (with ⚠️ warning styling)
+ *  - - / * bullets and numbered lists
+ *  - Inline **bold** and `code` within any line
  */
 function renderTextBlock(text, blockKey) {
   const lines = text.split('\n');
@@ -81,76 +116,111 @@ function renderTextBlock(text, blockKey) {
 
   lines.forEach((line, i) => {
     const key = `${blockKey}-line-${i}`;
+    const classified = classifyLine(line);
 
-    if (!line.trim()) {
-      elements.push(<div key={key} className="h-2" />);
-      return;
+    switch (classified.type) {
+
+      case 'blank':
+        elements.push(<div key={key} className="h-2" />);
+        break;
+
+      case 'hr':
+        elements.push(
+          <hr key={key} className="my-3 border-gray-200 dark:border-gray-700" />
+        );
+        break;
+
+      case 'h1':
+        elements.push(
+          <h2 key={key} className="text-base font-bold mt-4 mb-1.5 text-gray-900 dark:text-gray-100">
+            {renderInline(classified.content, key)}
+          </h2>
+        );
+        break;
+
+      case 'h2':
+        elements.push(
+          <h3 key={key} className="text-sm font-bold mt-3 mb-1 text-gray-900 dark:text-gray-100 uppercase tracking-wide">
+            {renderInline(classified.content, key)}
+          </h3>
+        );
+        break;
+
+      case 'h3':
+        elements.push(
+          <h4 key={key} className="text-sm font-semibold mt-2.5 mb-0.5 text-gray-800 dark:text-gray-200">
+            {renderInline(classified.content, key)}
+          </h4>
+        );
+        break;
+
+      // **What happened?** style — bold standalone lines used as section headers in error analysis
+      case 'bold-heading':
+        elements.push(
+          <p key={key} className="text-sm font-bold mt-3 mb-0.5 text-gray-900 dark:text-gray-100">
+            {renderInline(classified.content, key)}
+          </p>
+        );
+        break;
+
+      case 'blockquote': {
+        const warn = isWarningLine(classified.content);
+        elements.push(
+          <div
+            key={key}
+            className={`
+              flex items-start gap-2.5 my-2 px-3 py-2 rounded-lg
+              ${warn
+                ? 'bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/40 border-l-4 border-l-amber-400'
+                : 'bg-gray-50 dark:bg-gray-900/50 border-l-2 border-indigo-400 pl-3'
+              }
+            `}
+          >
+            {warn && (
+              <AlertTriangle
+                size={14}
+                className="flex-shrink-0 mt-0.5 text-amber-500"
+              />
+            )}
+            <span className={`text-sm leading-relaxed ${warn ? 'text-amber-800 dark:text-amber-300' : 'text-gray-600 dark:text-gray-400 italic'}`}>
+              {renderInline(classified.content, key)}
+            </span>
+          </div>
+        );
+        break;
+      }
+
+      case 'bullet':
+        elements.push(
+          <div key={key} className="flex gap-2.5 my-0.5 text-sm">
+            <span className="text-indigo-400 flex-shrink-0 mt-0.5 select-none leading-5">•</span>
+            <span className="leading-relaxed text-gray-800 dark:text-gray-200">
+              {renderInline(classified.content, key)}
+            </span>
+          </div>
+        );
+        break;
+
+      case 'numbered':
+        elements.push(
+          <div key={key} className="flex gap-2.5 my-0.5 text-sm">
+            <span className="text-indigo-400 flex-shrink-0 font-mono text-xs mt-0.5 w-4 text-right select-none leading-5">
+              {classified.num}.
+            </span>
+            <span className="leading-relaxed text-gray-800 dark:text-gray-200">
+              {renderInline(classified.content, key)}
+            </span>
+          </div>
+        );
+        break;
+
+      default: // paragraph
+        elements.push(
+          <p key={key} className="text-sm leading-relaxed my-0.5 text-gray-800 dark:text-gray-200">
+            {renderInline(classified.content, key)}
+          </p>
+        );
     }
-
-    if (line.startsWith('# ')) {
-      elements.push(
-        <h2 key={key} className="text-base font-bold mt-3 mb-1 text-gray-900 dark:text-gray-100">
-          {renderInline(line.slice(2), key)}
-        </h2>
-      );
-      return;
-    }
-
-    if (line.startsWith('## ') || line.startsWith('**') && line.endsWith('**')) {
-      const content = line.startsWith('## ') ? line.slice(3) : line;
-      elements.push(
-        <h3 key={key} className="text-sm font-semibold mt-2.5 mb-0.5 text-gray-900 dark:text-gray-100">
-          {renderInline(content, key)}
-        </h3>
-      );
-      return;
-    }
-
-    if (line.startsWith('> ')) {
-      elements.push(
-        <blockquote
-          key={key}
-          className="
-            flex items-start gap-2 my-1.5 pl-3
-            border-l-2 border-amber-400
-            text-gray-600 dark:text-gray-400
-            text-sm italic
-          "
-        >
-          {renderInline(line.slice(2), key)}
-        </blockquote>
-      );
-      return;
-    }
-
-    if (line.match(/^[-*] /)) {
-      elements.push(
-        <div key={key} className="flex gap-2 my-0.5 text-sm">
-          <span className="text-indigo-400 mt-0.5 flex-shrink-0 select-none">•</span>
-          <span className="leading-relaxed">{renderInline(line.slice(2), key)}</span>
-        </div>
-      );
-      return;
-    }
-
-    if (line.match(/^\d+\. /)) {
-      const num = line.match(/^(\d+)\. /)[1];
-      elements.push(
-        <div key={key} className="flex gap-2 my-0.5 text-sm">
-          <span className="text-indigo-400 flex-shrink-0 font-mono text-xs mt-0.5 w-4 text-right select-none">
-            {num}.
-          </span>
-          <span className="leading-relaxed">{renderInline(line.replace(/^\d+\. /, ''), key)}</span>
-        </div>
-      );
-      return;
-    }
-
-    elements.push(
-      <p key={key} className="text-sm leading-relaxed my-0.5">
-        {renderInline(line, key)}
-      </p>
-    );
   });
 
   return elements;
@@ -174,7 +244,7 @@ export default function ChatMessage({ message }) {
         flex-shrink-0 w-8 h-8 rounded-full
         flex items-center justify-center
         ${isUser
-          ? 'bg-indigo-500'
+          ? 'bg-indigo-500 shadow-md shadow-indigo-500/30'
           : 'bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 shadow-sm'
         }
       `}>
@@ -196,12 +266,14 @@ export default function ChatMessage({ message }) {
           {isUser ? (
             <p className="whitespace-pre-wrap leading-relaxed">{message.content}</p>
           ) : (
-            <div>
+            <div className="space-y-0.5">
               {segments.map((seg, i) =>
                 seg.type === 'code' ? (
                   <CodeBlock key={i} code={seg.content} language={seg.language} />
                 ) : (
-                  <div key={i}>{renderTextBlock(seg.content, `${message.id}-seg-${i}`)}</div>
+                  <div key={i}>
+                    {renderTextBlock(seg.content, `${message.id}-seg-${i}`)}
+                  </div>
                 )
               )}
             </div>
