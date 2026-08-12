@@ -23,6 +23,7 @@ export default function Sidebar({
   onNewChat,
   onSelectChat,
   onDeleteChat,
+  onClearHistory,
   isOpen,
   onClose,
 }) {
@@ -179,7 +180,30 @@ export default function Sidebar({
         </div>
 
         {/* ── Footer ────────────────────────────────────────────────── */}
-        <div className="px-4 py-3 border-t border-gray-200 dark:border-gray-800">
+        <div className="px-4 py-3 border-t border-gray-200 dark:border-gray-800 space-y-2">
+
+          {/* Clear history — only shown when there is something to clear */}
+          {chats.length > 0 && (
+            <button
+              id="clear-history-button"
+              onClick={onClearHistory}
+              title="Clear all chat history"
+              className="
+                w-full flex items-center justify-center gap-1.5
+                py-1.5 px-3 rounded-lg text-[11px] font-medium
+                text-gray-400 dark:text-gray-600
+                hover:text-red-500 dark:hover:text-red-400
+                hover:bg-red-50 dark:hover:bg-red-950/20
+                transition-all duration-200
+                focus:outline-none focus:ring-1 focus:ring-red-400/30
+                group
+              "
+            >
+              <Trash2 size={11} className="transition-transform duration-200 group-hover:scale-110" />
+              Clear history
+            </button>
+          )}
+
           <p className="text-[10px] text-center text-gray-400 dark:text-gray-600 select-none">
             Powered by{' '}
             <span className="text-indigo-500 font-medium">Groq</span>

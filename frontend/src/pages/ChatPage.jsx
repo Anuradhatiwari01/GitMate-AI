@@ -1,7 +1,8 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import Sidebar from '../components/Sidebar';
 import ChatWindow from '../components/ChatWindow';
 import { sendMessageToBackend } from '../services/chatApi';
+import { useLocalStorage, clearAllStorage, STORAGE_KEYS } from '../hooks/useLocalStorage';
 
 // ─── Helper ───────────────────────────────────────────────────────────────────
 
@@ -20,17 +21,26 @@ function toApiMessages(messages) {
 /**
  * ChatPage — owns all chat state and orchestrates Sidebar + ChatWindow.
  *
- * Props (sidebar state is owned by App so the header hamburger can control it):
+ * Persistence strategy:
+ *   - messages, chats, and activeChatId are all persisted to localStorage
+ *     via the useLocalStorage hook (reads on mount, writes on every change).
+ *   - Ephemeral state (input text, isLoading) is intentionally NOT persisted.
+ *
+ * Props (sidebar open/close is owned by App so the header hamburger works):
  *   sidebarOpen    bool
  *   onOpenSidebar  fn
  *   onCloseSidebar fn
  */
 export default function ChatPage({ sidebarOpen, onOpenSidebar, onCloseSidebar }) {
-  const [chats, setChats]           = useState([]);
-  const [activeChatId, setActiveChatId] = useState(null);
-  const [messages, setMessages]     = useState([]);
-  const [input, setInput]           = useState('');
-  const [isLoading, setIsLoading]   = useState(false);
+
+  // ── Persisted state ───────────────────────────────────────────────────────
+  const [chats, setChats]               = useLocalStorage(STORAGE_KEYS.CHATS,     []);
+  const [activeChatId, setActiveChatId] = useLocalStorage(STORAGE_KEYS.ACTIVE_ID, null);
+  const [messages, setMessages]         = useLocalStorage(STORAGE_KEYS.MESSAGES,  []);
+
+  // ── Ephemeral state ───────────────────────────────────────────────────────
+  const [input, setInput]       = useState('');
+  const [isLoading, setIsLoading] = useState(false);
 
   // ── Core send logic ────────────────────────────────────────────────────────
   const sendMessage = useCallback(async (content) => {
@@ -69,8 +79,7 @@ export default function ChatPage({ sidebarOpen, onOpenSidebar, onCloseSidebar })
         content: aiContent,
         timestamp: Date.now(),
       }]);
-    } catch (error) {
-      // Render connection/API errors as a visually distinct error bubble
+    } catch {
       setMessages(prev => [...prev, {
         id: `msg-error-${Date.now()}`,
         role: 'error',
@@ -80,7 +89,7 @@ export default function ChatPage({ sidebarOpen, onOpenSidebar, onCloseSidebar })
     } finally {
       setIsLoading(false);
     }
-  }, [activeChatId, isLoading, messages]);
+  }, [activeChatId, isLoading, messages, setChats, setActiveChatId, setMessages]);
 
   // ── Handlers ───────────────────────────────────────────────────────────────
   const handleSend            = useCallback(() => sendMessage(input), [input, sendMessage]);
@@ -90,12 +99,13 @@ export default function ChatPage({ sidebarOpen, onOpenSidebar, onCloseSidebar })
     setActiveChatId(null);
     setMessages([]);
     setInput('');
-  }, []);
+  }, [setActiveChatId, setMessages]);
 
   const handleSelectChat = useCallback((id) => {
     setActiveChatId(id);
-    // Future: load persisted session from storage
-  }, []);
+    // Note: full multi-session message loading is a future enhancement.
+    // Currently the active session's messages persist across refreshes.
+  }, [setActiveChatId]);
 
   const handleDeleteChat = useCallback((id) => {
     setChats(prev => prev.filter(c => c.id !== id));
@@ -103,7 +113,19 @@ export default function ChatPage({ sidebarOpen, onOpenSidebar, onCloseSidebar })
       setActiveChatId(null);
       setMessages([]);
     }
-  }, [activeChatId]);
+  }, [activeChatId, setChats, setActiveChatId, setMessages]);
+
+  /**
+   * Clear History — wipes all localStorage keys and resets all state to
+   * their defaults. Called from the Sidebar footer's trash button.
+   */
+  const handleClearHistory = useCallback(() => {
+    clearAllStorage();
+    setMessages([]);
+    setChats([]);
+    setActiveChatId(null);
+    setInput('');
+  }, [setMessages, setChats, setActiveChatId]);
 
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
@@ -114,6 +136,7 @@ export default function ChatPage({ sidebarOpen, onOpenSidebar, onCloseSidebar })
         onNewChat={handleNewChat}
         onSelectChat={handleSelectChat}
         onDeleteChat={handleDeleteChat}
+        onClearHistory={handleClearHistory}
         isOpen={sidebarOpen}
         onClose={onCloseSidebar}
       />
