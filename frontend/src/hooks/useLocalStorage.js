@@ -7,10 +7,9 @@
  * Usage:
  *   const [value, setValue] = useLocalStorage('my-key', defaultValue);
  *
- * The hook is safe to use with any JSON-serializable value (arrays, objects,
- * strings, numbers, null). Storage quota errors are caught and logged rather
- * than propagated, so the app keeps working even if storage is full or
- * unavailable (e.g., in a private-browsing mode that blocks localStorage).
+ * Safe with any JSON-serializable value. Storage quota errors are caught and
+ * logged rather than propagated so the app keeps working even when storage
+ * is full or unavailable (e.g., private-browsing mode).
  */
 
 import { useState, useEffect } from 'react';
@@ -44,18 +43,29 @@ export function useLocalStorage(key, defaultValue) {
   return [storedValue, setStoredValue];
 }
 
+// ─── Storage key registry ─────────────────────────────────────────────────────
+
 /**
- * Removes all GitMate-owned localStorage keys in one call.
- * Used by the "Clear History" action.
+ * gitmate_sessions  — unified array of { id, title, messages[] }
+ * gitmate_active_id — currently selected chat ID string
+ *
+ * Legacy keys (gitmate_chat_history, gitmate_sidebar_chats) are also cleared
+ * by clearAllStorage() for users upgrading from the old single-session model.
  */
 export const STORAGE_KEYS = {
-  MESSAGES:   'gitmate_chat_history',
-  CHATS:      'gitmate_sidebar_chats',
-  ACTIVE_ID:  'gitmate_active_chat_id',
+  SESSIONS:  'gitmate_sessions',
+  ACTIVE_ID: 'gitmate_active_id',
 };
 
 export function clearAllStorage() {
-  Object.values(STORAGE_KEYS).forEach(key => {
+  const allKeys = [
+    ...Object.values(STORAGE_KEYS),
+    // Legacy keys from earlier single-session implementation
+    'gitmate_chat_history',
+    'gitmate_sidebar_chats',
+    'gitmate_active_chat_id',
+  ];
+  allKeys.forEach(key => {
     try { localStorage.removeItem(key); } catch { /* ignore */ }
   });
 }

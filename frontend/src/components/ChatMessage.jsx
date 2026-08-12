@@ -1,194 +1,261 @@
-import { GitBranch, User, AlertTriangle, WifiOff } from 'lucide-react';
-import CodeBlock from './CodeBlock';
+import { useState } from 'react';
+import { GitBranch, User, WifiOff, AlertTriangle, Copy, Check } from 'lucide-react';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
+import { vscDarkPlus } from 'react-syntax-highlighter/dist/esm/styles/prism';
 
-// ─── Markdown-lite parser ────────────────────────────────────────────────────
+// ─── Syntax-highlighted code block with copy button ───────────────────────────
 
-function parseSegments(content) {
-  const segments = [];
-  const codeBlockRe = /```(\w*)\n?([\s\S]*?)```/g;
-  let lastIndex = 0;
-  let match;
+function CodeHighlighter({ language, code }) {
+  const [copied, setCopied] = useState(false);
 
-  while ((match = codeBlockRe.exec(content)) !== null) {
-    if (match.index > lastIndex) {
-      segments.push({ type: 'text', content: content.slice(lastIndex, match.index) });
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Clipboard unavailable — fail silently
     }
-    segments.push({
-      type: 'code',
-      language: match[1] || 'bash',
-      content: match[2].trim(),
-    });
-    lastIndex = match.index + match[0].length;
-  }
+  };
 
-  if (lastIndex < content.length) {
-    segments.push({ type: 'text', content: content.slice(lastIndex) });
-  }
+  const lang = language || 'text';
 
-  return segments;
-}
-
-function renderInline(text, keyPrefix) {
-  const parts = text.split(/(\*\*(?:[^*]|\*(?!\*))+\*\*|`[^`]+`)/g);
-  return parts.map((part, i) => {
-    const key = `${keyPrefix}-inline-${i}`;
-
-    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
-      return (
-        <strong key={key} className="font-semibold text-gray-900 dark:text-gray-100">
-          {part.slice(2, -2)}
-        </strong>
-      );
-    }
-
-    if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
-      return (
-        <code
-          key={key}
+  return (
+    <div className="
+      my-3 rounded-xl overflow-hidden
+      border border-gray-700/60
+      shadow-lg shadow-black/20
+      text-left
+    ">
+      {/* Header bar */}
+      <div className="
+        flex items-center justify-between px-4 py-2
+        bg-[#1e1e1e] border-b border-gray-700/60
+      ">
+        <span className="text-[11px] font-mono font-medium text-gray-400 uppercase tracking-wider select-none">
+          {lang}
+        </span>
+        <button
+          onClick={handleCopy}
+          title={copied ? 'Copied!' : 'Copy code'}
           className="
-            px-1.5 py-0.5 rounded
-            bg-gray-200 dark:bg-gray-700
-            text-indigo-600 dark:text-indigo-300
-            text-[0.8em] font-mono leading-none
+            flex items-center gap-1.5 px-2 py-1 rounded-md
+            text-[11px] font-medium
+            text-gray-400 hover:text-white
+            hover:bg-white/10
+            transition-all duration-200
+            focus:outline-none
           "
         >
-          {part.slice(1, -1)}
-        </code>
-      );
-    }
+          {copied
+            ? <><Check size={11} className="text-green-400" />Copied</>
+            : <><Copy size={11} />Copy</>
+          }
+        </button>
+      </div>
 
-    return <span key={key}>{part}</span>;
-  });
+      {/* Code body */}
+      <SyntaxHighlighter
+        language={lang}
+        style={vscDarkPlus}
+        PreTag="div"
+        customStyle={{
+          margin: 0,
+          padding: '1rem',
+          borderRadius: 0,
+          fontSize: '0.8125rem',
+          lineHeight: '1.6',
+        }}
+      >
+        {code}
+      </SyntaxHighlighter>
+    </div>
+  );
 }
 
-function classifyLine(line) {
-  if (!line.trim())                                          return { type: 'blank' };
-  if (line.match(/^-{3,}$/) || line.match(/^\*{3,}$/))      return { type: 'hr' };
-  if (line.startsWith('# '))                                 return { type: 'h1', content: line.slice(2) };
-  if (line.startsWith('## '))                                return { type: 'h2', content: line.slice(3) };
-  if (line.startsWith('### '))                               return { type: 'h3', content: line.slice(4) };
-  if (/^\*\*[^*]+\*\*[:\s]*$/.test(line.trim()))            return { type: 'bold-heading', content: line.trim() };
-  if (line.startsWith('> '))                                 return { type: 'blockquote', content: line.slice(2) };
-  if (line.match(/^[-*] /))                                  return { type: 'bullet', content: line.slice(2) };
-  if (line.match(/^\d+\. /))                                 return {
-    type: 'numbered',
-    num: line.match(/^(\d+)\./)[1],
-    content: line.replace(/^\d+\. /, ''),
-  };
-  return { type: 'paragraph', content: line };
+// ─── Blockquote warning detection ────────────────────────────────────────────
+
+function extractText(node) {
+  if (typeof node === 'string') return node;
+  if (Array.isArray(node))    return node.map(extractText).join('');
+  if (node?.props?.children)  return extractText(node.props.children);
+  return '';
 }
 
-function isWarningLine(text) {
+function isWarning(children) {
+  const text = extractText(children);
   return text.includes('⚠️') || /warning:/i.test(text);
 }
 
-function renderTextBlock(text, blockKey) {
-  const lines = text.split('\n');
-  const elements = [];
+// ─── ReactMarkdown component map ─────────────────────────────────────────────
 
-  lines.forEach((line, i) => {
-    const key = `${blockKey}-line-${i}`;
-    const classified = classifyLine(line);
+const MD = {
+  p({ children }) {
+    return (
+      <p className="text-sm leading-relaxed my-1.5 text-gray-800 dark:text-gray-200">
+        {children}
+      </p>
+    );
+  },
 
-    switch (classified.type) {
+  h1({ children }) {
+    return (
+      <h2 className="text-base font-bold mt-5 mb-2 text-gray-900 dark:text-white tracking-tight">
+        {children}
+      </h2>
+    );
+  },
 
-      case 'blank':
-        elements.push(<div key={key} className="h-2" />);
-        break;
+  h2({ children }) {
+    return (
+      <h3 className="text-sm font-bold mt-4 mb-1.5 text-gray-900 dark:text-white uppercase tracking-wide">
+        {children}
+      </h3>
+    );
+  },
 
-      case 'hr':
-        elements.push(<hr key={key} className="my-3 border-gray-200 dark:border-gray-700" />);
-        break;
+  h3({ children }) {
+    return (
+      <h4 className="text-sm font-semibold mt-3 mb-1 text-gray-800 dark:text-gray-100">
+        {children}
+      </h4>
+    );
+  },
 
-      case 'h1':
-        elements.push(
-          <h2 key={key} className="text-base font-bold mt-4 mb-1.5 text-gray-900 dark:text-gray-100">
-            {renderInline(classified.content, key)}
-          </h2>
-        );
-        break;
+  ul({ children }) {
+    return <ul className="my-1.5 space-y-0.5 pl-1">{children}</ul>;
+  },
 
-      case 'h2':
-        elements.push(
-          <h3 key={key} className="text-sm font-bold mt-3 mb-1 text-gray-900 dark:text-gray-100 uppercase tracking-wide">
-            {renderInline(classified.content, key)}
-          </h3>
-        );
-        break;
+  ol({ children }) {
+    return <ol className="my-1.5 space-y-0.5 pl-1">{children}</ol>;
+  },
 
-      case 'h3':
-        elements.push(
-          <h4 key={key} className="text-sm font-semibold mt-2.5 mb-0.5 text-gray-800 dark:text-gray-200">
-            {renderInline(classified.content, key)}
-          </h4>
-        );
-        break;
+  li({ children }) {
+    return (
+      <li className="flex gap-2.5 text-sm text-gray-800 dark:text-gray-200 leading-relaxed items-start">
+        <span className="flex-shrink-0 text-indigo-400 select-none mt-0.5">•</span>
+        <span className="flex-1">{children}</span>
+      </li>
+    );
+  },
 
-      case 'bold-heading':
-        elements.push(
-          <p key={key} className="text-sm font-bold mt-3 mb-0.5 text-gray-900 dark:text-gray-100">
-            {renderInline(classified.content, key)}
-          </p>
-        );
-        break;
-
-      case 'blockquote': {
-        const warn = isWarningLine(classified.content);
-        elements.push(
-          <div
-            key={key}
-            className={`
-              flex items-start gap-2.5 my-2 px-3 py-2 rounded-lg
-              ${warn
-                ? 'bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/40 border-l-4 border-l-amber-400'
-                : 'bg-gray-50 dark:bg-gray-900/50 border-l-2 border-indigo-400 pl-3'
-              }
-            `}
-          >
-            {warn && <AlertTriangle size={14} className="flex-shrink-0 mt-0.5 text-amber-500" />}
-            <span className={`text-sm leading-relaxed ${warn ? 'text-amber-800 dark:text-amber-300' : 'text-gray-600 dark:text-gray-400 italic'}`}>
-              {renderInline(classified.content, key)}
-            </span>
+  blockquote({ children }) {
+    if (isWarning(children)) {
+      return (
+        <div className="
+          flex items-start gap-2.5 my-2.5 px-3 py-2.5 rounded-lg
+          bg-amber-50 dark:bg-amber-950/20
+          border border-amber-200 dark:border-amber-800/40
+          border-l-[3px] border-l-amber-400
+        ">
+          <AlertTriangle size={14} className="flex-shrink-0 mt-0.5 text-amber-500" />
+          <div className="text-sm text-amber-800 dark:text-amber-300 leading-relaxed flex-1">
+            {children}
           </div>
-        );
-        break;
-      }
-
-      case 'bullet':
-        elements.push(
-          <div key={key} className="flex gap-2.5 my-0.5 text-sm">
-            <span className="text-indigo-400 flex-shrink-0 mt-0.5 select-none leading-5">•</span>
-            <span className="leading-relaxed text-gray-800 dark:text-gray-200">
-              {renderInline(classified.content, key)}
-            </span>
-          </div>
-        );
-        break;
-
-      case 'numbered':
-        elements.push(
-          <div key={key} className="flex gap-2.5 my-0.5 text-sm">
-            <span className="text-indigo-400 flex-shrink-0 font-mono text-xs mt-0.5 w-4 text-right select-none leading-5">
-              {classified.num}.
-            </span>
-            <span className="leading-relaxed text-gray-800 dark:text-gray-200">
-              {renderInline(classified.content, key)}
-            </span>
-          </div>
-        );
-        break;
-
-      default:
-        elements.push(
-          <p key={key} className="text-sm leading-relaxed my-0.5 text-gray-800 dark:text-gray-200">
-            {renderInline(classified.content, key)}
-          </p>
-        );
+        </div>
+      );
     }
-  });
+    return (
+      <blockquote className="
+        border-l-2 border-indigo-400 pl-3 my-2
+        text-sm text-gray-600 dark:text-gray-400 italic
+        bg-gray-50 dark:bg-gray-900/50 py-1.5 rounded-r-lg
+      ">
+        {children}
+      </blockquote>
+    );
+  },
 
-  return elements;
-}
+  hr() {
+    return <hr className="my-4 border-gray-200 dark:border-gray-700" />;
+  },
+
+  strong({ children }) {
+    return (
+      <strong className="font-semibold text-gray-900 dark:text-gray-100">
+        {children}
+      </strong>
+    );
+  },
+
+  em({ children }) {
+    return <em className="italic text-gray-700 dark:text-gray-300">{children}</em>;
+  },
+
+  a({ children, href }) {
+    return (
+      <a
+        href={href}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="text-indigo-500 dark:text-indigo-400 underline underline-offset-2 hover:text-indigo-600 transition-colors"
+      >
+        {children}
+      </a>
+    );
+  },
+
+  table({ children }) {
+    return (
+      <div className="my-3 overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700">
+        <table className="w-full text-sm text-left">{children}</table>
+      </div>
+    );
+  },
+
+  thead({ children }) {
+    return (
+      <thead className="bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 text-xs uppercase tracking-wider">
+        {children}
+      </thead>
+    );
+  },
+
+  tbody({ children }) {
+    return <tbody className="divide-y divide-gray-200 dark:divide-gray-700">{children}</tbody>;
+  },
+
+  th({ children }) {
+    return <th className="px-4 py-2 font-semibold">{children}</th>;
+  },
+
+  td({ children }) {
+    return <td className="px-4 py-2 text-gray-800 dark:text-gray-200">{children}</td>;
+  },
+
+  // Strip the <pre> wrapper — CodeHighlighter provides its own container
+  pre({ children }) {
+    return <>{children}</>;
+  },
+
+  // Handles both inline code and fenced code blocks.
+  // Block code has a language-* className; inline code does not.
+  code({ inline, className, children }) {
+    const match = /language-(\w+)/.exec(className || '');
+
+    if (!inline && match) {
+      return (
+        <CodeHighlighter
+          language={match[1]}
+          code={String(children).replace(/\n$/, '')}
+        />
+      );
+    }
+
+    return (
+      <code className="
+        px-1.5 py-0.5 rounded
+        bg-gray-200 dark:bg-gray-700
+        text-indigo-600 dark:text-indigo-300
+        text-[0.8em] font-mono leading-none break-words
+      ">
+        {children}
+      </code>
+    );
+  },
+};
 
 // ─── Error bubble ─────────────────────────────────────────────────────────────
 
@@ -196,16 +263,12 @@ function ErrorBubble({ message }) {
   return (
     <div className="flex justify-center">
       <div className="
-        flex items-start gap-3
-        px-4 py-3 rounded-2xl
+        flex items-start gap-3 px-4 py-3 rounded-2xl
         max-w-[90%] sm:max-w-[80%]
         bg-red-50 dark:bg-red-950/30
-        border border-red-200 dark:border-red-800/50
-        shadow-sm
+        border border-red-200 dark:border-red-800/50 shadow-sm
       ">
-        <div className="flex-shrink-0 mt-0.5">
-          <WifiOff size={14} className="text-red-500" />
-        </div>
+        <WifiOff size={14} className="text-red-500 flex-shrink-0 mt-0.5" />
         <div>
           <p className="text-xs font-semibold text-red-600 dark:text-red-400 mb-0.5 uppercase tracking-wide">
             Connection Error
@@ -219,28 +282,19 @@ function ErrorBubble({ message }) {
   );
 }
 
-// ─── Component ───────────────────────────────────────────────────────────────
+// ─── ChatMessage ──────────────────────────────────────────────────────────────
 
-/**
- * ChatMessage — renders a single message bubble.
- * Handles role: 'user', 'assistant', or 'error'.
- */
 export default function ChatMessage({ message }) {
-  // ── Error bubble ──────────────────────────────────────────────────────────
-  if (message.role === 'error') {
-    return <ErrorBubble message={message} />;
-  }
+  if (message.role === 'error') return <ErrorBubble message={message} />;
 
-  const isUser   = message.role === 'user';
-  const segments = isUser ? null : parseSegments(message.content);
+  const isUser = message.role === 'user';
 
   return (
-    <div className={`flex gap-3 ${isUser ? 'flex-row-reverse' : 'flex-row'}`}>
+    <div className={`flex gap-3 items-end ${isUser ? 'flex-row-reverse' : 'flex-row'}`}>
 
       {/* Avatar */}
       <div className={`
-        flex-shrink-0 w-8 h-8 rounded-full
-        flex items-center justify-center
+        flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center
         ${isUser
           ? 'bg-indigo-500 shadow-md shadow-indigo-500/30'
           : 'bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 shadow-sm'
@@ -253,27 +307,21 @@ export default function ChatMessage({ message }) {
       </div>
 
       {/* Bubble */}
-      <div className={`flex flex-col gap-1 max-w-[82%] ${isUser ? 'items-end' : 'items-start'}`}>
+      <div className={`flex flex-col gap-1 ${isUser ? 'items-end max-w-[75%]' : 'items-start flex-1 max-w-[88%]'}`}>
         <div className={`
-          px-4 py-3 rounded-2xl text-sm
+          rounded-2xl text-sm overflow-hidden
           ${isUser
-            ? 'bg-indigo-500 text-white rounded-tr-sm shadow-md shadow-indigo-500/20'
-            : 'bg-gray-100 dark:bg-gray-800/70 text-gray-800 dark:text-gray-200 rounded-tl-sm border border-gray-200 dark:border-gray-700/60'
+            ? 'px-4 py-3 bg-indigo-500 text-white rounded-tr-sm shadow-md shadow-indigo-500/20'
+            : 'px-4 py-3.5 bg-gray-100 dark:bg-gray-800/70 rounded-tl-sm border border-gray-200 dark:border-gray-700/60'
           }
         `}>
           {isUser ? (
             <p className="whitespace-pre-wrap leading-relaxed">{message.content}</p>
           ) : (
             <div className="space-y-0.5">
-              {segments.map((seg, i) =>
-                seg.type === 'code' ? (
-                  <CodeBlock key={i} code={seg.content} language={seg.language} />
-                ) : (
-                  <div key={i}>
-                    {renderTextBlock(seg.content, `${message.id}-seg-${i}`)}
-                  </div>
-                )
-              )}
+              <ReactMarkdown remarkPlugins={[remarkGfm]} components={MD}>
+                {message.content}
+              </ReactMarkdown>
             </div>
           )}
         </div>

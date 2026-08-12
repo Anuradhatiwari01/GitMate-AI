@@ -1,14 +1,14 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback } from 'react';
 import Sidebar from '../components/Sidebar';
 import ChatWindow from '../components/ChatWindow';
 import { sendMessageToBackend } from '../services/chatApi';
 import { useLocalStorage, clearAllStorage, STORAGE_KEYS } from '../hooks/useLocalStorage';
 
-// ─── Helper ───────────────────────────────────────────────────────────────────
+// ─── Helpers ──────────────────────────────────────────────────────────────────
 
 /**
- * Strips UI-only fields and filters out role:'error' messages before
- * sending to the backend (Pydantic only accepts user/assistant/system).
+ * Strips UI-only fields and filters role:'error' messages before sending to
+ * the backend. Pydantic only accepts role: user | assistant | system.
  */
 function toApiMessages(messages) {
   return messages
@@ -16,122 +16,200 @@ function toApiMessages(messages) {
     .map(({ role, content }) => ({ role, content }));
 }
 
+/**
+ * Derives a sidebar title from the first user message.
+ * Collapses newlines (e.g., pasted error messages) into a single line.
+ */
+function deriveTitle(content) {
+  const flat = content.replace(/\n+/g, ' ').trim();
+  return flat.length > 48 ? flat.slice(0, 48).trimEnd() + '…' : flat;
+}
+
+/**
+ * Shape of a chat session:
+ *   { id: string, title: string, messages: Message[], createdAt: number }
+ *
+ * Shape of a message:
+ *   { id: string, role: 'user'|'assistant'|'error', content: string, timestamp: number }
+ */
+
 // ─── ChatPage ─────────────────────────────────────────────────────────────────
 
 /**
- * ChatPage — owns all chat state and orchestrates Sidebar + ChatWindow.
+ * ChatPage — owns ALL chat state and orchestrates Sidebar ↔ ChatWindow.
  *
- * Persistence strategy:
- *   - messages, chats, and activeChatId are all persisted to localStorage
- *     via the useLocalStorage hook (reads on mount, writes on every change).
- *   - Ephemeral state (input text, isLoading) is intentionally NOT persisted.
+ * Multi-session model:
+ *   `sessions`    — array of chat objects, each with their own messages array.
+ *                   Stored under STORAGE_KEYS.SESSIONS ('gitmate_sessions').
+ *   `activeChatId`— ID of the currently visible session.
+ *                   Stored under STORAGE_KEYS.ACTIVE_ID ('gitmate_active_id').
  *
- * Props (sidebar open/close is owned by App so the header hamburger works):
+ * Derived:
+ *   `activeMessages` — messages[] of the active session (read-only slice).
+ *
+ * Props (sidebar open/close owned by App so the header hamburger works):
  *   sidebarOpen    bool
  *   onOpenSidebar  fn
  *   onCloseSidebar fn
  */
 export default function ChatPage({ sidebarOpen, onOpenSidebar, onCloseSidebar }) {
 
-  // ── Persisted state ───────────────────────────────────────────────────────
-  const [chats, setChats]               = useLocalStorage(STORAGE_KEYS.CHATS,     []);
+  // ── Persisted state ─────────────────────────────────────────────────────
+  const [sessions, setSessions]         = useLocalStorage(STORAGE_KEYS.SESSIONS,  []);
   const [activeChatId, setActiveChatId] = useLocalStorage(STORAGE_KEYS.ACTIVE_ID, null);
-  const [messages, setMessages]         = useLocalStorage(STORAGE_KEYS.MESSAGES,  []);
 
-  // ── Ephemeral state ───────────────────────────────────────────────────────
-  const [input, setInput]       = useState('');
+  // ── Ephemeral state ─────────────────────────────────────────────────────
+  const [input, setInput]         = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
-  // ── Core send logic ────────────────────────────────────────────────────────
+  // ── Derived: messages for the active session ────────────────────────────
+  const activeMessages = sessions.find(s => s.id === activeChatId)?.messages ?? [];
+
+  // ── Core send logic ─────────────────────────────────────────────────────
+  /**
+   * sendMessage — the heart of the multi-session model.
+   *
+   * Steps:
+   *  1. If no active chat exists, create one (lazy — only on first message).
+   *  2. Optimistically append the user's message to that session.
+   *  3. Capture the pre-update history for the API call (no stale-closure risk
+   *     because we read from the closure value of `sessions` synchronously).
+   *  4. Call the FastAPI backend with the trimmed history.
+   *  5. Append the AI (or error) response to the same session.
+   */
   const sendMessage = useCallback(async (content) => {
     if (!content.trim() || isLoading) return;
 
-    // First message in session → create sidebar entry
+    // ── Step 1: Resolve session ──────────────────────────────────────────
+    const existingSession = sessions.find(s => s.id === activeChatId);
     let chatId = activeChatId;
-    if (!chatId) {
+    let priorMessages = existingSession?.messages ?? [];
+
+    if (!existingSession) {
+      // Lazy creation: chat is born on first message
       chatId = `chat-${Date.now()}`;
-      const title = content.length > 42
-        ? content.slice(0, 42).trimEnd() + '…'
-        : content;
-      setChats(prev => [{ id: chatId, title }, ...prev]);
-      setActiveChatId(chatId);
     }
 
+    // ── Step 2: Build user message ───────────────────────────────────────
     const userMsg = {
-      id: `msg-user-${Date.now()}`,
-      role: 'user',
+      id:        `msg-user-${Date.now()}`,
+      role:      'user',
       content,
       timestamp: Date.now(),
     };
 
-    setMessages(prev => [...prev, userMsg]);
+    // ── Step 3: Update sessions state ────────────────────────────────────
+    setSessions(prev => {
+      if (!existingSession) {
+        // New session: prepend it with the first message
+        const newSession = {
+          id:        chatId,
+          title:     deriveTitle(content),
+          messages:  [userMsg],
+          createdAt: Date.now(),
+        };
+        return [newSession, ...prev];
+      }
+      // Existing session: append user message to its messages array
+      return prev.map(s =>
+        s.id === chatId
+          ? { ...s, messages: [...s.messages, userMsg] }
+          : s
+      );
+    });
+
+    if (!existingSession) setActiveChatId(chatId);
+
     setInput('');
     setIsLoading(true);
 
-    // ── API call ──────────────────────────────────────────────────────────
+    // ── Step 4: Call backend ─────────────────────────────────────────────
+    // Build history from the messages we captured BEFORE the state update
+    // (avoids waiting for React to flush the update).
+    const historyForApi = toApiMessages([...priorMessages, userMsg]);
+
     try {
-      const historyForApi = toApiMessages([...messages, userMsg]);
       const aiContent = await sendMessageToBackend(historyForApi);
 
-      setMessages(prev => [...prev, {
-        id: `msg-ai-${Date.now()}`,
-        role: 'assistant',
-        content: aiContent,
-        timestamp: Date.now(),
-      }]);
+      setSessions(prev => prev.map(s =>
+        s.id === chatId
+          ? {
+              ...s,
+              messages: [...s.messages, {
+                id:        `msg-ai-${Date.now()}`,
+                role:      'assistant',
+                content:   aiContent,
+                timestamp: Date.now(),
+              }],
+            }
+          : s
+      ));
     } catch {
-      setMessages(prev => [...prev, {
-        id: `msg-error-${Date.now()}`,
-        role: 'error',
-        content: 'Unable to connect to GitMate AI. Please check your connection or try again later.',
-        timestamp: Date.now(),
-      }]);
+      // ── Step 5b: Error response ────────────────────────────────────────
+      setSessions(prev => prev.map(s =>
+        s.id === chatId
+          ? {
+              ...s,
+              messages: [...s.messages, {
+                id:        `msg-error-${Date.now()}`,
+                role:      'error',
+                content:   'Unable to connect to GitMate AI. Please check your connection or try again later.',
+                timestamp: Date.now(),
+              }],
+            }
+          : s
+      ));
     } finally {
       setIsLoading(false);
     }
-  }, [activeChatId, isLoading, messages, setChats, setActiveChatId, setMessages]);
+  }, [activeChatId, isLoading, sessions, setSessions, setActiveChatId]);
 
-  // ── Handlers ───────────────────────────────────────────────────────────────
-  const handleSend            = useCallback(() => sendMessage(input), [input, sendMessage]);
-  const handleSuggestionClick = useCallback((p) => sendMessage(p), [sendMessage]);
+  // ── Handlers ─────────────────────────────────────────────────────────────
 
+  const handleSend            = useCallback(() => sendMessage(input),   [input, sendMessage]);
+  const handleSuggestionClick = useCallback((p) => sendMessage(p),      [sendMessage]);
+
+  /** Creates a fresh blank slate — the next message will start a new session. */
   const handleNewChat = useCallback(() => {
     setActiveChatId(null);
-    setMessages([]);
     setInput('');
-  }, [setActiveChatId, setMessages]);
-
-  const handleSelectChat = useCallback((id) => {
-    setActiveChatId(id);
-    // Note: full multi-session message loading is a future enhancement.
-    // Currently the active session's messages persist across refreshes.
   }, [setActiveChatId]);
 
-  const handleDeleteChat = useCallback((id) => {
-    setChats(prev => prev.filter(c => c.id !== id));
-    if (activeChatId === id) {
-      setActiveChatId(null);
-      setMessages([]);
-    }
-  }, [activeChatId, setChats, setActiveChatId, setMessages]);
+  /**
+   * Switches the active session. ChatWindow immediately shows that session's
+   * messages because activeMessages is derived from sessions + activeChatId.
+   */
+  const handleSelectChat = useCallback((id) => {
+    setActiveChatId(id);
+    setInput('');
+  }, [setActiveChatId]);
 
   /**
-   * Clear History — wipes all localStorage keys and resets all state to
-   * their defaults. Called from the Sidebar footer's trash button.
+   * Deletes a session. If it was the active one, switches to the next
+   * available session (or null if the list is now empty).
    */
+  const handleDeleteChat = useCallback((id) => {
+    setSessions(prev => prev.filter(s => s.id !== id));
+
+    if (activeChatId === id) {
+      const remaining = sessions.filter(s => s.id !== id);
+      setActiveChatId(remaining[0]?.id ?? null);
+    }
+  }, [activeChatId, sessions, setSessions, setActiveChatId]);
+
+  /** Wipes all storage and resets the app to its initial empty state. */
   const handleClearHistory = useCallback(() => {
     clearAllStorage();
-    setMessages([]);
-    setChats([]);
+    setSessions([]);
     setActiveChatId(null);
     setInput('');
-  }, [setMessages, setChats, setActiveChatId]);
+  }, [setSessions, setActiveChatId]);
 
-  // ── Render ─────────────────────────────────────────────────────────────────
+  // ── Render ────────────────────────────────────────────────────────────────
   return (
     <div className="flex flex-1 overflow-hidden">
       <Sidebar
-        chats={chats}
+        chats={sessions}          /* Sidebar reads .id and .title — no change needed there */
         activeChatId={activeChatId}
         onNewChat={handleNewChat}
         onSelectChat={handleSelectChat}
@@ -141,7 +219,7 @@ export default function ChatPage({ sidebarOpen, onOpenSidebar, onCloseSidebar })
         onClose={onCloseSidebar}
       />
       <ChatWindow
-        messages={messages}
+        messages={activeMessages}  /* Only the active session's messages */
         input={input}
         onInputChange={setInput}
         onSend={handleSend}
