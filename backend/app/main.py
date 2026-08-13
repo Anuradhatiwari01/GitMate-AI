@@ -38,7 +38,7 @@ app = FastAPI(
 # In production, replace with your actual deployed frontend origin.
 
 ALLOWED_ORIGINS = [
-    "https://git-mate-ai-phi.vercel.app/"
+    "https://git-mate-ai-phi.vercel.app"
 ]
 
 app.add_middleware(
