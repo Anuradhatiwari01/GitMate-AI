@@ -4,7 +4,7 @@
 
 Built to behave like a no-nonsense Git mentor, it prevents developers from blindly copying commands that could destroy their repositories by providing warnings for destructive actions like `--force` pushes.
 
-🌐 **Live Demo:** [GitMate AI - Live on Vercel]([https://git-mate-ai-phi.vercel.app])
+🌐 **Live Demo:** [GitMate AI - Live on Vercel](https://git-mate-ai-phi.vercel.app)
 
 ---
 
