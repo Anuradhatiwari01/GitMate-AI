@@ -43,3 +43,96 @@ Follow these steps to run GitMate AI on your local machine.
 ```bash
 git clone [https://github.com/Anuradhatiwari01/GitMate-AI.git](https://github.com/Anuradhatiwari01/GitMate-AI.git)
 cd GitMate-AI
+```
+
+# Project Setup Guide
+
+##2. Backend Setup (FastAPI)
+
+Navigate to the `backend` directory, create a virtual environment, and install the dependencies.
+
+```bash
+cd backend
+python -m venv venv
+```
+
+### Activate the virtual environment
+
+**Windows:**
+
+```bash
+venv\Scripts\activate
+```
+
+**Linux/macOS:**
+
+```bash
+source venv/bin/activate
+```
+
+Install the required dependencies:
+
+```bash
+pip install -r requirements.txt
+```
+
+### Environment Variables
+
+Create a `.env` file inside the `backend` folder and add your Groq API key:
+
+```env
+GROQ_API_KEY=your_groq_api_key_here
+```
+
+### Run the Backend Server
+
+```bash
+uvicorn app.main:app --reload --port 8000
+```
+
+The backend server will be available at:
+
+```text
+http://localhost:8000
+```
+
+---
+
+## 3. Frontend Setup (React/Vite)
+
+Open a **new terminal**, navigate to the `frontend` directory, and install the Node modules.
+
+```bash
+cd frontend
+npm install
+```
+
+### Environment Variables
+
+Create a `.env` file inside the `frontend` folder to connect it to the local backend:
+
+```env
+VITE_BACKEND_URL=http://localhost:8000
+```
+
+### Start the Vite Development Server
+
+```bash
+npm run dev
+```
+
+The frontend will be available at the URL shown in your terminal, usually:
+
+```text
+http://localhost:5173
+```
+
+---
+
+## Author
+
+**Anuradha Tiwari**
+
+* Student, Sitare University | B.Tech Computer Science
+* Full Stack Software Developer | AI Agent Developer
+
