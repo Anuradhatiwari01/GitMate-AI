@@ -17,11 +17,18 @@ logger = logging.getLogger(__name__)
 
 # ── Model configuration ───────────────────────────────────────────────────────
 
-MODEL = "llama-3.3-70b-versatile"
+# llama-3.3-70b-versatile moved to Groq's Enterprise tier (Aug 2026);
+# gpt-oss-120b is Groq's recommended replacement on the free tier.
+MODEL = "openai/gpt-oss-120b"
 
 # Maximum tokens the model will generate per response.
-# 1024 covers most Git explanations; raise if responses are cut off.
-MAX_TOKENS = 1024
+# gpt-oss is a reasoning model: its hidden reasoning shares this budget
+# with the visible answer, so this is higher than a plain chat model needs.
+MAX_TOKENS = 2048
+
+# Keep reasoning short — Git answers don't need deep reasoning, and it
+# saves tokens against the free-tier per-minute limit.
+REASONING_EFFORT = "low"
 
 # Controls response creativity. Lower = more focused/deterministic.
 # 0.4 gives consistent, accurate technical answers without being robotic.
@@ -69,6 +76,8 @@ def get_gitmate_response(messages: list[dict]) -> str:
             messages=full_messages,
             max_tokens=MAX_TOKENS,
             temperature=TEMPERATURE,
+            reasoning_effort=REASONING_EFFORT,
+            include_reasoning=False,  # we only need the final answer
         )
 
         reply = completion.choices[0].message.content
