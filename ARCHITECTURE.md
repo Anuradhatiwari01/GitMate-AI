@@ -90,7 +90,7 @@ Responses:
 - Builds `[{"role": "system", "content": SYSTEM_PROMPT}, *messages]`.
 - Creates a new `Groq` client per request and calls `client.chat.completions.create(model="openai/gpt-oss-120b", messages, max_tokens=2048, temperature=0.4, reasoning_effort="low", include_reasoning=False)`.
 - `gpt-oss-120b` is a reasoning model. Its hidden reasoning shares the `max_tokens` budget with the answer; `include_reasoning=False` keeps the reasoning out of the response. In tests, reasoning used 6–37 tokens and answers 200–400 tokens.
-- History: until 2026-09-25 the model was `llama-3.3-70b-versatile`, which now returns 404 on the free tier (B8). Production runs the old code until redeployed.
+- History: until 2026-09-25 the model was `llama-3.3-70b-versatile`, which now returns 404 on the free tier (B8). Deployed via PR #1.
 - Groq free-tier limits for this model: 30 requests/min, 8K tokens/min, 1K requests/day, 200K tokens/day (Groq docs, 2026-09-25). The system prompt is ~2,000 tokens per request (measured).
 - The call is **synchronous** and runs inside the `async def chat` route, so it blocks the event loop while waiting (B5).
 - Returns `choices[0].message.content.strip()`. `finish_reason` is not checked, so cut-off answers are returned as if complete.
@@ -100,7 +100,7 @@ Responses:
 ### 3.4 System prompt — `backend/app/prompts/gitmate_prompt.py`
 One constant `SYSTEM_PROMPT` (~200 lines). Sections: scope (Git/GitHub only, fixed refusal text), persona, response formats A–E, destructive-command list and 4 rules, Markdown rules, context rules, prohibitions. The frontend depends on two prompt conventions:
 - Warnings are blockquotes containing `⚠️` or `Warning:` → rendered as amber callouts.
-- Code is in fenced blocks with a language label → rendered with highlight and copy. The prompt also allows fences with no label (```` ``` ````), which trigger B2.
+- Code is in fenced blocks with a language label → rendered with highlight and copy. The prompt also allows fences with no label (```` ``` ````); these triggered B2 (fixed on branch `fix/frontend-confirmed-bugs`: they now render as `text` blocks).
 
 ## 4. Frontend
 

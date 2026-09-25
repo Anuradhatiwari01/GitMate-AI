@@ -93,4 +93,5 @@ Tests: none exist. See [testing.md](testing.md).
 - [implementation_plan.md](implementation_plan.md) — prioritized roadmap
 - [STATUS.md](STATUS.md) — current state, next task
 - [SPEC.md](SPEC.md) — original specification (some parts differ from the code; see FEATURES.md)
+- [README.md](README.md) — user-facing overview and setup (added by the owner). Its `VITE_BACKEND_URL` step does not work until B1 is fixed.
 - `frontend/README.md` is the untouched Vite template. It does not describe this project.

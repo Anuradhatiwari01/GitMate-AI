@@ -1,6 +1,9 @@
 # bugs.md — GitMate AI
 
-Bugs and issues found by inspecting the code on 2026-09-25. Only B8 has a fix (local, not yet deployed). Everything else is open.
+Bugs and issues found by inspecting the code on 2026-09-25.
+- **Fixed and deployed:** B8.
+- **Fixed on branch `fix/frontend-confirmed-bugs` (not merged yet):** B2, B3, B4, B6, B7.
+- Everything else is open.
 
 How evidence is labeled:
 - **Verified** — checked by running something this session (TestClient, in-memory render, HTTP GET).
@@ -15,38 +18,41 @@ Fix tasks are in [implementation_plan.md](implementation_plan.md).
 
 ## 1. Confirmed bugs
 
-### B8 — Old AI model is no longer available on the free plan · Critical · Fixed locally, NOT deployed
+### B8 — Old AI model is no longer available on the free plan · Critical · FIXED (deployed, PR #1)
 - **Files:** `backend/app/services/ai_service.py:22`, `backend/app/routes/chat.py:28`
 - **Evidence (Verified 2026-09-25):** a real request with the project's Groq key to `llama-3.3-70b-versatile` returned **404 `model_not_found`** ("does not exist or you do not have access to it"). Groq's models page lists this model as Enterprise tier / Contact Sales, and it is missing from the free-tier rate-limit table.
 - **Effect:** every chat request fails. The backend turns the 404 into a 503, and the UI shows the generic "Unable to connect" bubble (B4). **The live site is very likely broken until the fix is deployed** — the production chat endpoint was not called to confirm, and Render might use a different key.
-- **Fix applied (local, uncommitted):** switched to `openai/gpt-oss-120b` (Groq's recommended free-tier replacement), `MAX_TOKENS` 1024 → 2048, `reasoning_effort="low"`, `include_reasoning=False`. Verified with 3 real requests: all `finish_reason=stop`, ~2,000 prompt tokens, 200–400 completion tokens, ~1.4 s each. See [testing.md](testing.md).
+- **Fix:** switched to `openai/gpt-oss-120b` (Groq's recommended free-tier replacement), `MAX_TOKENS` 1024 → 2048, `reasoning_effort="low"`, `include_reasoning=False`. Verified with 3 real requests: all `finish_reason=stop`, ~2,000 prompt tokens, 200–400 completion tokens, ~1.4 s each. See [testing.md](testing.md).
 - **Ongoing risk:** the model is still hardcoded, and Groq can change free-tier models again with little notice. Recommended follow-up: task P0-4 (model name from env var).
-- **Still to do:** commit, push, and confirm Render redeploys; then send one message on the live site.
+- **Deployed:** merged in PR #1 (`aa88bad`). The user confirmed production chat works (2026-09-25).
 
 ### B1 — Local development is broken without code edits · High
 - **Files:** `frontend/src/services/chatApi.js:9`, `backend/app/main.py:40-42`
 - **Evidence (Verified):** `BACKEND_URL` is hardcoded to `https://gitmate-ai.onrender.com`. CORS allows only `https://git-mate-ai-phi.vercel.app`. A CORS preflight from `http://localhost:5173` returned **400** with no `access-control-allow-origin` header (TestClient).
 - **Effect:** `npm run dev` sends requests to the production backend, which rejects the localhost origin. A local backend is never used. Comments in `main.py:8` and `main.py:37-38` still say localhost is allowed.
-- **Repro:** run `npm run dev`, send a message → error bubble; browser console shows a CORS error (browser part not run this session).
+- **Repro:** run `npm run dev`, send a message → error bubble; browser console shows a CORS error.
+- **Also affects Vercel preview deployments (Verified 2026-09-25):** each branch/PR preview gets its own URL (e.g. `https://git-mate-<hash>-anuradha-tiwaris-projects.vercel.app`). The live backend rejected that origin's preflight with 400, so chat never works on preview links. The fix should allow a tight pattern for this project's preview URLs only.
+- **Note:** the root `README.md` (added 2026-09-25) tells users to set `VITE_BACKEND_URL` in `frontend/.env`. That has no effect until this bug is fixed.
 - **Proposed fix:** read `VITE_BACKEND_URL` with a localhost fallback; read allowed origins from an env var (e.g. `ALLOWED_ORIGINS`, comma-separated) with the Vercel URL as default. Fix the comments. Task P0-1.
 
-### B2 — Fenced code without a language renders as inline code · Medium
+### B2 — Fenced code without a language renders as inline code · Medium · FIXED on branch
 - **File:** `frontend/src/components/ChatMessage.jsx:228-257`
 - **Evidence (Verified in-memory render):** react-markdown 10.1.0 does not pass an `inline` prop, so `inline` is always `undefined`. A ```` ``` ```` block without a language has no `className`, so the code falls into the inline-code branch. The `pre` wrapper is also removed (`pre` returns a fragment).
 - **Effect:** such blocks get a small inline pill style, no copy button, no language label. Because there is no `<pre>` and no `whitespace-pre` class, line breaks will likely collapse into one line (browser rendering not checked). The system prompt allows unlabeled fences ("```bash, ```text, ```"), so this can happen in real answers.
-- **Proposed fix:** detect block code by the presence of a parent `pre` (or a newline in the content) instead of `inline`; render unlabeled blocks with `CodeHighlighter` as `text`. Task P4-1.
+- **Fix (P4-1):** the `code` renderer treats content as a block when it has a `language-*` class **or contains a newline** (fenced blocks always end in one; inline code never has one). Unlabeled blocks now render with `CodeHighlighter` labelled `text`. Verified in the browser: 2-line unlabeled block shows as a block with Copy and both lines; inline code unchanged.
 
-### B3 — Numbered lists show bullets instead of numbers · Medium-Low
+### B3 — Numbered lists show bullets instead of numbers · Medium-Low · FIXED on branch
 - **File:** `frontend/src/components/ChatMessage.jsx:127-141`
 - **Evidence (Verified in-memory render + code reading):** the custom `li` always renders a "•" and `ol` has no number style (Tailwind preflight removes list markers).
 - **Effect:** step-by-step instructions (merge conflict steps, error fixes) lose their order numbers.
-- **Proposed fix:** render numbers for `ol` items (e.g. `list-decimal` on `ol` and no custom bullet, or pass an index). Task P4-2.
+- **Fix (P4-2):** markers now come from CSS (`list-decimal` on `ol`, `list-disc` on `ul`, indigo `marker:` color); the custom "•" span was removed; `ol` passes `start` through. Verified in the browser: computed `list-style-type` is `decimal` for `ol` and `disc` for `ul`.
 
-### B4 — Real error messages are hidden from the user · Medium
+### B4 — Real error messages are hidden from the user · Medium · FIXED on branch
 - **Files:** `frontend/src/pages/ChatPage.jsx:147-161`, `frontend/src/components/ChatMessage.jsx:262-283`, `frontend/src/services/chatApi.js:38-40`
 - **Evidence (Code reading):** `chatApi.js` builds a useful message from the backend `detail` (e.g. rate limit). `ChatPage` uses `catch { ... }` without the error and always stores "Unable to connect to GitMate AI…". `ErrorBubble` always shows the title "Connection Error" and a Wi-Fi-off icon.
 - **Effect:** a rate limit, a Groq outage, or a 422 all look like a network problem. The network message in `chatApi.js` mentions "port 8000", which is wrong in production (not shown today because of this bug).
-- **Proposed fix:** use `err.message` in the error bubble, choose the title by error type, update the port text. Task P2-5.
+- **Fix (P2-5):** `chatApi.js` tags errors with `kind` = `network` or `server`; `ChatPage` stores `err.message` and `errorKind`; `ErrorBubble` shows "Connection Error" (Wi-Fi icon) or "Something Went Wrong" (warning icon). 422 list details show a generic "Request failed with status 422." instead of raw JSON. Network text no longer mentions port 8000. Old saved errors (no `errorKind`) still show as "Connection Error". Verified in the browser with a mocked `fetch` for 503, 422, network failure, and a non-JSON 200.
+- **Side effect to know:** the backend's 503 text is now visible to users. If `GROQ_API_KEY` is ever missing in production, users will see "Please set GROQ_API_KEY in backend/.env" (S4).
 
 ### B5 — Groq call blocks the server event loop · Medium
 - **Files:** `backend/app/routes/chat.py:33,65`, `backend/app/services/ai_service.py:72-81`
@@ -54,15 +60,16 @@ Fix tasks are in [implementation_plan.md](implementation_plan.md).
 - **Effect:** while one Groq request is waiting, that worker cannot serve other requests, including `/health`. Real impact under load was **not measured**.
 - **Proposed fix:** use `AsyncGroq` with `await`, or make the route a plain `def` so FastAPI runs it in a threadpool. Task P2-1.
 
-### B6 — One global loading state for all chats · Low
+### B6 — One global loading state for all chats · Low · FIXED on branch
 - **Files:** `frontend/src/pages/ChatPage.jsx:63`, `frontend/src/components/ChatWindow.jsx:152`
 - **Evidence (Code reading):** `isLoading` is not tied to a chat. If you switch chats while waiting, the typing indicator appears in the other chat, and the input is disabled everywhere. The reply still goes to the correct chat.
-- **Proposed fix:** track the loading chat id and show the indicator only there. Task P2-6.
+- **Fix (P2-6):** `isLoading` replaced by `loadingChatIds` (array of chat ids waiting for a reply). The typing indicator and input lock apply only to the active chat if it is waiting; other chats stay usable and can send in parallel. Verified in the browser: while chat A waited, chat B showed no dots and an enabled input; the reply landed in chat A only.
+- **Note:** sending in several chats at once means more parallel Groq calls against the free-tier per-minute limit (X11).
 
-### B7 — Reply is silently lost if its chat is deleted mid-request · Low
+### B7 — Reply is silently lost if its chat is deleted mid-request · Low · RESOLVED on branch (by design)
 - **File:** `frontend/src/pages/ChatPage.jsx:134-146`
 - **Evidence (Code reading):** the reply is added with `prev.map(s => s.id === chatId ? ... : s)`. If the chat was deleted or history was cleared, no session matches and the reply is dropped with no message.
-- **Impact:** small; arguably expected. Documented so it is not "rediscovered" as a new bug. Task P2-6.
+- **Resolution (P2-6):** dropping the reply is the intended behavior — the user deleted that conversation. A code comment now says so. Verified in the browser: deleting a chat mid-request keeps it deleted, the late reply is dropped, and no loading state gets stuck.
 
 ---
 
@@ -120,6 +127,9 @@ Checked and OK: `backend/.env` was never committed (`git log --all` shows no his
 | X10 | Some language names may not match (e.g. `shell-session`) | Regex `language-(\w+)` stops at `-` | `ChatMessage.jsx:236` |
 | X11 | Free-tier limits too small for a public app: 30 requests/min, 8K tokens/min, 1K requests/day, 200K tokens/day for `gpt-oss-120b`, shared by all visitors | Groq rate-limits page; ~2,200 tokens per request measured → roughly 3 messages/minute site-wide | `ai_service.py` (see S3) |
 
+| X12 | Chat input can start very tall (200px) when empty on first load; shrinks to normal (~27px) after typing | Seen 2026-09-25 in the built-in browser pane while it was hidden — may be a test artifact (height measured before layout finished). `ChatInput` measures `scrollHeight` only when `value` changes. Not reproduced in a normal browser | `ChatInput.jsx:16-21` |
+| X13 | Warning callouts show two warning icons | The callout adds an `AlertTriangle` icon, and the AI's text already starts with "⚠️". Seen in browser screenshot; cosmetic | `ChatMessage.jsx` blockquote renderer |
+
 ### AI behavior observations (from 3 real answers with `gpt-oss-120b`, 2026-09-25)
 Small sample. Not bugs yet; re-check with the full eval set (P3-3).
 - **Good:** error analyzer used "What happened? / Why? / Recommended solution"; commands were each explained; follow-up used context; undo-pushed-commit recommended `git revert` first.
@@ -133,7 +143,7 @@ Small sample. Not bugs yet; re-check with the full eval set (P3-3).
 - `backend/requirements.txt` is unpinned → production may install different versions than local.
 - Unused files: `frontend/src/components/CodeBlock.jsx`, `frontend/src/assets/hero.png`, `react.svg`, `vite.svg`, `frontend/public/icons.svg`.
 - `ChatWindow` docs list an `onOpenSidebar` prop that is passed but not used (`ChatPage.jsx:227`, `ChatWindow.jsx:44-64`).
-- `frontend/README.md` is the Vite template. There is no root README.
+- `frontend/README.md` is the Vite template. A root `README.md` was added on 2026-09-25; its `VITE_BACKEND_URL` step does not work yet (B1), its clone command has a Markdown link inside a code block, and one heading is malformed (`##2.`).
 - Two local virtualenvs (`backend/venv`, `backend/.venv`), both gitignored.
 - A stale local build (`frontend/dist`, Aug 12) has a ~994 KB JS bundle, mostly from the full Prism highlighter.
 - A new Groq client is created per request (small overhead).

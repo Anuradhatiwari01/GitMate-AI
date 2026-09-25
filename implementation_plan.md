@@ -1,6 +1,6 @@
 # implementation_plan.md — GitMate AI
 
-Prioritized roadmap based on the 2026-09-25 inspection. Only P0-0 is done (locally, deploy pending); every other task is not started. Bug and security IDs are defined in [bugs.md](bugs.md). Product decisions (D#) are in [PRD.md](PRD.md#11-open-product-decisions).
+Prioritized roadmap based on the 2026-09-25 inspection. Done: P0-0 (deployed). Done on branch `fix/frontend-confirmed-bugs`, not merged: P2-5, P2-6, P4-1, P4-2. Everything else is not started. Bug and security IDs are defined in [bugs.md](bugs.md). Product decisions (D#) are in [PRD.md](PRD.md#11-open-product-decisions).
 
 Priority: **P-High** (do first), **P-Med**, **P-Low**.
 Status values: `Not started`, `In progress`, `Done`, `Blocked`. Update status here and in [STATUS.md](STATUS.md).
@@ -20,7 +20,7 @@ Goal: anyone can run and change the app locally without touching production conf
 - **Description:** Change `MODEL` to `openai/gpt-oss-120b`, raise `MAX_TOKENS` to 2048, add `reasoning_effort="low"` and `include_reasoning=False`. Update the route description text.
 - **Reason:** `llama-3.3-70b-versatile` returns 404 on the free-tier key, so all chats fail.
 - **Acceptance:** real request returns a full answer (`finish_reason=stop`) through `/api/chat`; live site answers a message after deploy.
-- **Status:** Done locally (verified with 3 real requests, 2026-09-25). **Deploy pending** — commit, push, confirm Render redeploy, test live site.
+- **Status:** Done — merged in PR #1 and deployed; production chat confirmed working by the user (2026-09-25).
 
 ### P0-4 — Model settings from environment variables
 - **Priority:** P-Med · **Addresses:** B8 recurrence · **Depends on:** P0-0
@@ -119,13 +119,13 @@ Goal: the public endpoint cannot be easily misused with the owner's Groq key.
 - **Priority:** P-Med · **Fixes:** B4 · **Depends on:** none
 - **Description:** Pass `err.message` into the error bubble; choose title/icon by type (network, rate limit, validation, service). Fix the "port 8000" text.
 - **Acceptance:** a 503 rate-limit message appears as-is in the UI.
-- **Status:** Not started
+- **Status:** Done on branch `fix/frontend-confirmed-bugs` (verified in browser, 2026-09-25). Not merged yet. No automated test yet (P3-2).
 
 ### P2-6 — Per-chat loading state
 - **Priority:** P-Low · **Fixes:** B6, B7 · **Depends on:** none
 - **Description:** Store the loading chat id; show the indicator only in that chat; decide what to do if the chat is deleted mid-request.
 - **Acceptance:** switching chats while loading shows no dots in the other chat.
-- **Status:** Not started
+- **Status:** Done on branch `fix/frontend-confirmed-bugs` (verified in browser, 2026-09-25). Not merged yet. No automated test yet (P3-2).
 
 ---
 
@@ -162,12 +162,12 @@ Can start in parallel with Phase 1. Each fix above should ship with its regressi
 ### P4-1 — Unlabeled code blocks
 - **Priority:** P-Med · **Fixes:** B2 · **Depends on:** P3-2 recommended
 - **Acceptance:** ```` ``` ```` blocks render as a block with copy button and preserved line breaks; inline code unchanged.
-- **Status:** Not started
+- **Status:** Done on branch `fix/frontend-confirmed-bugs` (verified in browser, 2026-09-25). Not merged yet. No automated test yet (P3-2).
 
 ### P4-2 — Numbered lists
 - **Priority:** P-Med · **Fixes:** B3
 - **Acceptance:** `1.` lists show numbers; `-` lists show bullets.
-- **Status:** Not started
+- **Status:** Done on branch `fix/frontend-confirmed-bugs` (verified in browser, 2026-09-25). Not merged yet. No automated test yet (P3-2).
 
 ### P4-3 — Accessibility of sidebar
 - **Priority:** P-Low · **Addresses:** X7, X8
@@ -219,4 +219,4 @@ Recommendations only. Do not start without the user's decision.
 ---
 
 ## Suggested order
-Deploy P0-0 → P0-1 → P0-4 → P1-1 → P3-1 (with tests for P1-1) → P2-1 → P1-2/P1-3 (after D4) → P2-5 → P4-1/P4-2 → P0-2 → rest.
+Merge frontend fixes → P0-1 → P0-4 → P1-1 → P3-1 (with tests for P1-1) → P2-1 → P1-2/P1-3 (after D4) → P0-2 → rest.

@@ -40,7 +40,27 @@ One-off script using the local `.env` key (4 requests total). Not an automated t
 | `gpt-oss-120b`, "undo my last pushed commit" | `finish_reason=stop`, 1,983 + 381 tokens, 1.4 s. Recommended `git revert`. Issues A1, A2 in bugs.md. |
 | `POST /api/chat` via TestClient (real app code, 3-turn follow-up) | 200; answer used the "branch" context; each command explained |
 
-Not checked: the live production chat (still on the old model until redeploy), long conversations, the free-tier rate limits under load.
+Not checked then: the live production chat, long conversations, the free-tier rate limits under load. After PR #1 was deployed, the user confirmed production chat works (2026-09-25).
+
+### Frontend bug-fix checks (2026-09-25, branch `fix/frontend-confirmed-bugs`)
+Manual checks in the built-in browser against the Vite dev server. Test chats were loaded into localStorage, and `window.fetch` was replaced in the page with a mock, so **no backend or Groq calls were made**. Not an automated test.
+| Check | Result |
+|---|---|
+| `npx oxlint` | Exit 0 |
+| `npm run build` | Success (existing >500 kB chunk warning) |
+| B2: unlabeled 2-line ```` ``` ```` block | Rendered as a block labelled `text`, Copy button, both lines kept |
+| B2: inline code and `bash` block | Unchanged |
+| B3: `1. 2. 3.` list | `list-style-type: decimal`, numbers visible; `-` list is `disc` |
+| B4: mocked 503 with detail | "Something Went Wrong" + the rate-limit text |
+| B4: mocked 422 (list detail) | "Something Went Wrong" + "Request failed with status 422." |
+| B4: mocked network failure | "Connection Error" + new network text (no "port 8000") |
+| B4: mocked 200 with non-JSON body | "Something Went Wrong" + "unexpected response format" |
+| B4: old saved error with no `errorKind` | Still "Connection Error" |
+| B6: slow reply in chat A, switch to chat B | B: no typing dots, input enabled. A: dots + input locked. Reply added to A only |
+| API history | Mock received only `user`/`assistant` messages (error messages filtered) |
+| B7: delete chat A while its reply is pending | Chat stays deleted, reply dropped, no stuck loading, no React errors in console |
+
+Not checked: light theme, real mobile devices, the real backend from localhost (blocked by B1).
 
 ## 3. Main testing gaps
 1. No backend tests for validation, error mapping, or CORS.
