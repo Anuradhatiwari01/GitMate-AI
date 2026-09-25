@@ -7,6 +7,17 @@
  */
 
 const BACKEND_URL = 'https://gitmate-ai.onrender.com';
+
+/**
+ * Builds an Error the UI can label by type.
+ * kind: 'network' (server unreachable) | 'server' (server answered with an error)
+ */
+function apiError(message, kind) {
+  const err = new Error(message);
+  err.kind = kind;
+  return err;
+}
+
 /**
  * Sends the full conversation history to the FastAPI backend and returns
  * the AI's reply as a plain string.
@@ -19,7 +30,8 @@ const BACKEND_URL = 'https://gitmate-ai.onrender.com';
  * @returns {Promise<string>} The AI-generated response text.
  *
  * @throws {Error} If the network request fails or the backend returns
- *   a non-2xx status. The error message is safe to display in the UI.
+ *   a non-2xx status. The error message is safe to display in the UI,
+ *   and `error.kind` is 'network' or 'server'.
  */
 export async function sendMessageToBackend(messageHistory) {
   let response;
@@ -35,8 +47,9 @@ export async function sendMessageToBackend(messageHistory) {
   } catch (networkError) {
     // fetch() itself threw — the server is unreachable
     console.error('[chatApi] Network error:', networkError);
-    throw new Error(
-      "Can't reach the GitMate backend. Make sure the server is running on port 8000."
+    throw apiError(
+      "Can't reach the GitMate server. Check your internet connection and try again.",
+      'network'
     );
   }
 
@@ -45,22 +58,27 @@ export async function sendMessageToBackend(messageHistory) {
     let detail = `Request failed with status ${response.status}.`;
     try {
       const errorBody = await response.json();
-      if (errorBody?.detail) {
-        detail = typeof errorBody.detail === 'string'
-          ? errorBody.detail
-          : JSON.stringify(errorBody.detail);
+      // 503s carry a user-friendly string. 422 validation details are a
+      // list of objects — not readable, so keep the generic message.
+      if (typeof errorBody?.detail === 'string') {
+        detail = errorBody.detail;
       }
     } catch {
       // Response body wasn't valid JSON — keep the generic message
     }
     console.error('[chatApi] Server error:', response.status, detail);
-    throw new Error(detail);
+    throw apiError(detail, 'server');
   }
 
-  const data = await response.json();
+  let data;
+  try {
+    data = await response.json();
+  } catch {
+    data = null;
+  }
 
   if (!data?.response) {
-    throw new Error('The server returned an unexpected response format.');
+    throw apiError('The server returned an unexpected response format.', 'server');
   }
 
   return data.response;

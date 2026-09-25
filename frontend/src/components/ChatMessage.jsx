@@ -124,19 +124,31 @@ const MD = {
     );
   },
 
+  // List markers come from CSS (list-disc / list-decimal) so <ol> keeps its
+  // numbering — step-by-step fixes depend on the order being visible.
   ul({ children }) {
-    return <ul className="my-1.5 space-y-0.5 pl-1">{children}</ul>;
+    return (
+      <ul className="my-1.5 space-y-0.5 pl-5 list-disc marker:text-indigo-400">
+        {children}
+      </ul>
+    );
   },
 
-  ol({ children }) {
-    return <ol className="my-1.5 space-y-0.5 pl-1">{children}</ol>;
+  ol({ children, start }) {
+    return (
+      <ol
+        start={start}
+        className="my-1.5 space-y-0.5 pl-5 list-decimal marker:text-indigo-400 marker:font-medium"
+      >
+        {children}
+      </ol>
+    );
   },
 
   li({ children }) {
     return (
-      <li className="flex gap-2.5 text-sm text-gray-800 dark:text-gray-200 leading-relaxed items-start">
-        <span className="flex-shrink-0 text-indigo-400 select-none mt-0.5">•</span>
-        <span className="flex-1">{children}</span>
+      <li className="pl-1 text-sm text-gray-800 dark:text-gray-200 leading-relaxed">
+        {children}
       </li>
     );
   },
@@ -231,15 +243,19 @@ const MD = {
   },
 
   // Handles both inline code and fenced code blocks.
-  // Block code has a language-* className; inline code does not.
-  code({ inline, className, children }) {
+  // react-markdown v10 no longer passes an `inline` prop, so detect blocks
+  // by content: a fenced block has a language-* className or ends in a
+  // newline, while inline code never contains one. This keeps unlabeled
+  // ``` blocks as real blocks with a copy button.
+  code({ className, children }) {
     const match = /language-(\w+)/.exec(className || '');
+    const text = String(children);
 
-    if (!inline && match) {
+    if (match || text.includes('\n')) {
       return (
         <CodeHighlighter
-          language={match[1]}
-          code={String(children).replace(/\n$/, '')}
+          language={match?.[1]}
+          code={text.replace(/\n$/, '')}
         />
       );
     }
@@ -259,7 +275,16 @@ const MD = {
 
 // ─── Error bubble ─────────────────────────────────────────────────────────────
 
+// 'network' = server unreachable; 'server' = server answered with an error.
+// Messages saved before errorKind existed were all connection errors.
+const ERROR_TYPES = {
+  network: { title: 'Connection Error', Icon: WifiOff },
+  server:  { title: 'Something Went Wrong', Icon: AlertTriangle },
+};
+
 function ErrorBubble({ message }) {
+  const { title, Icon } = ERROR_TYPES[message.errorKind] ?? ERROR_TYPES.network;
+
   return (
     <div className="flex justify-center">
       <div className="
@@ -268,10 +293,10 @@ function ErrorBubble({ message }) {
         bg-red-50 dark:bg-red-950/30
         border border-red-200 dark:border-red-800/50 shadow-sm
       ">
-        <WifiOff size={14} className="text-red-500 flex-shrink-0 mt-0.5" />
+        <Icon size={14} className="text-red-500 flex-shrink-0 mt-0.5" />
         <div>
           <p className="text-xs font-semibold text-red-600 dark:text-red-400 mb-0.5 uppercase tracking-wide">
-            Connection Error
+            {title}
           </p>
           <p className="text-sm text-red-700 dark:text-red-300 leading-relaxed">
             {message.content}

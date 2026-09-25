@@ -30,7 +30,8 @@ function deriveTitle(content) {
  *   { id: string, title: string, messages: Message[], createdAt: number }
  *
  * Shape of a message:
- *   { id: string, role: 'user'|'assistant'|'error', content: string, timestamp: number }
+ *   { id: string, role: 'user'|'assistant'|'error', content: string, timestamp: number,
+ *     errorKind?: 'network'|'server' }   // errorKind only on role:'error'
  */
 
 // ─── ChatPage ─────────────────────────────────────────────────────────────────
@@ -59,11 +60,14 @@ export default function ChatPage({ sidebarOpen, onOpenSidebar, onCloseSidebar })
   const [activeChatId, setActiveChatId] = useLocalStorage(STORAGE_KEYS.ACTIVE_ID, null);
 
   // ── Ephemeral state ─────────────────────────────────────────────────────
-  const [input, setInput]         = useState('');
-  const [isLoading, setIsLoading] = useState(false);
+  const [input, setInput] = useState('');
+  // IDs of chats waiting for a reply. Tracked per chat so the typing
+  // indicator and input lock only apply to the chat that sent the message.
+  const [loadingChatIds, setLoadingChatIds] = useState([]);
 
   // ── Derived: messages for the active session ────────────────────────────
   const activeMessages = sessions.find(s => s.id === activeChatId)?.messages ?? [];
+  const isActiveChatLoading = loadingChatIds.includes(activeChatId);
 
   // ── Core send logic ─────────────────────────────────────────────────────
   /**
@@ -78,7 +82,7 @@ export default function ChatPage({ sidebarOpen, onOpenSidebar, onCloseSidebar })
    *  5. Append the AI (or error) response to the same session.
    */
   const sendMessage = useCallback(async (content) => {
-    if (!content.trim() || isLoading) return;
+    if (!content.trim() || isActiveChatLoading) return;
 
     // ── Step 1: Resolve session ──────────────────────────────────────────
     const existingSession = sessions.find(s => s.id === activeChatId);
@@ -121,7 +125,7 @@ export default function ChatPage({ sidebarOpen, onOpenSidebar, onCloseSidebar })
     if (!existingSession) setActiveChatId(chatId);
 
     setInput('');
-    setIsLoading(true);
+    setLoadingChatIds(prev => [...prev, chatId]);
 
     // ── Step 4: Call backend ─────────────────────────────────────────────
     // Build history from the messages we captured BEFORE the state update
@@ -131,6 +135,8 @@ export default function ChatPage({ sidebarOpen, onOpenSidebar, onCloseSidebar })
     try {
       const aiContent = await sendMessageToBackend(historyForApi);
 
+      // If the chat was deleted while waiting, no session matches and the
+      // reply is dropped on purpose — the user removed that conversation.
       setSessions(prev => prev.map(s =>
         s.id === chatId
           ? {
@@ -144,8 +150,15 @@ export default function ChatPage({ sidebarOpen, onOpenSidebar, onCloseSidebar })
             }
           : s
       ));
-    } catch {
+    } catch (err) {
       // ── Step 5b: Error response ────────────────────────────────────────
+      // chatApi errors carry a display-safe message and a kind
+      // ('network' | 'server'). Anything else gets a generic message.
+      const errorKind = err?.kind ?? 'server';
+      const errorText = err?.kind
+        ? err.message
+        : 'Something went wrong. Please try again.';
+
       setSessions(prev => prev.map(s =>
         s.id === chatId
           ? {
@@ -153,16 +166,17 @@ export default function ChatPage({ sidebarOpen, onOpenSidebar, onCloseSidebar })
               messages: [...s.messages, {
                 id:        `msg-error-${Date.now()}`,
                 role:      'error',
-                content:   'Unable to connect to GitMate AI. Please check your connection or try again later.',
+                content:   errorText,
+                errorKind,
                 timestamp: Date.now(),
               }],
             }
           : s
       ));
     } finally {
-      setIsLoading(false);
+      setLoadingChatIds(prev => prev.filter(id => id !== chatId));
     }
-  }, [activeChatId, isLoading, sessions, setSessions, setActiveChatId]);
+  }, [activeChatId, isActiveChatLoading, sessions, setSessions, setActiveChatId]);
 
   // ── Handlers ─────────────────────────────────────────────────────────────
 
@@ -225,7 +239,7 @@ export default function ChatPage({ sidebarOpen, onOpenSidebar, onCloseSidebar })
         onSend={handleSend}
         onSuggestionClick={handleSuggestionClick}
         onOpenSidebar={onOpenSidebar}
-        isLoading={isLoading}
+        isLoading={isActiveChatLoading}
       />
     </div>
   );
