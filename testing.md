@@ -1,0 +1,114 @@
+# testing.md — GitMate AI
+
+Last updated: 2026-09-25.
+
+## 1. Current state (evidence-based)
+- **Test files:** none. No `tests/` folder, no `*.test.*` or `*_test.py` files.
+- **Test frameworks:** none installed or configured. No pytest in `requirements.txt`; no Vitest, Jest, or Playwright in `package.json`.
+- **CI:** none. No `.github/workflows/`.
+- **Lint:** `oxlint` via `npm run lint` (config `frontend/.oxlintrc.json`). No Python linter or formatter configured.
+- **Coverage:** 0% automated coverage.
+- **AI quality:** never measured. No eval prompts or scripts.
+
+## 2. What was run during the 2026-09-25 inspection
+These were one-off checks, not a test suite. They are listed so nobody mistakes them for passing tests.
+
+| Check | How | Result |
+|---|---|---|
+| Frontend lint | `npx oxlint` in `frontend/` | Exit 0, no findings |
+| `/health` | FastAPI `TestClient`, `GROQ_API_KEY` blanked | 200 |
+| Empty `messages` | TestClient | 422 |
+| Empty `content` | TestClient | 422 |
+| Whitespace-only content | TestClient | Accepted (reached AI service → 503 because no key) |
+| Client `role: "system"` | TestClient | Accepted (S1) |
+| 200,000-char content | TestClient | Accepted (S2) |
+| CORS preflight from `http://localhost:5173` | TestClient `OPTIONS` | 400 (B1) |
+| CORS preflight from Vercel origin | TestClient `OPTIONS` | 200 |
+| Markdown: unlabeled code fence, ordered list | In-memory `renderToStaticMarkup` with react-markdown 10.1.0 | `inline` undefined, no className (B2); bullets in `ol` (B3) |
+| Production `/health` | `curl` GET | 200 after ~32 s (first call) |
+| Production `/docs` | `curl` GET | 200 |
+| Production frontend | `curl` GET | 200 |
+
+Not run in that pass: `npm run build`, the app in a browser, mobile testing.
+
+### Real Groq checks for the model switch (2026-09-25, session 2)
+One-off script using the local `.env` key (4 requests total). Not an automated test.
+| Check | Result |
+|---|---|
+| `llama-3.3-70b-versatile`, tiny request | **404 `model_not_found`** (B8 confirmed) |
+| `gpt-oss-120b`, pasted non-fast-forward error | `finish_reason=stop`, 1,993 prompt + 199 completion tokens, 1.3 s. Followed Format A. |
+| `gpt-oss-120b`, "undo my last pushed commit" | `finish_reason=stop`, 1,983 + 381 tokens, 1.4 s. Recommended `git revert`. Issues A1, A2 in bugs.md. |
+| `POST /api/chat` via TestClient (real app code, 3-turn follow-up) | 200; answer used the "branch" context; each command explained |
+
+Not checked: the live production chat (still on the old model until redeploy), long conversations, the free-tier rate limits under load.
+
+## 3. Main testing gaps
+1. No backend tests for validation, error mapping, or CORS.
+2. No tests that mock Groq, so the code path from request to response is untested.
+3. No frontend tests for session logic (create, select, delete, clear, title) or Markdown rendering.
+4. No checks that the AI follows formats A–E, safety warnings, or off-topic refusal.
+5. No regression tests for the bugs in [bugs.md](bugs.md).
+6. No CI, so nothing runs automatically on push.
+
+## 4. Recommended tests
+
+### 4.1 Backend unit and API tests (pytest + FastAPI TestClient)
+Add `pytest` (and `httpx` for TestClient) as dev dependencies. Never call the real Groq API: patch `app.routes.chat.get_gitmate_response` or `app.services.ai_service.Groq`.
+- Schema: empty list → 422; empty content → 422; unknown role → 422; after S1 fix, `system` role → 422; after S2 fix, too long / too many → 422; whitespace-only → 422.
+- Route: mocked reply → 200 `{response}`; mocked `RuntimeError("x")` → 503 `{detail: "x"}`.
+- Service: missing key → `RuntimeError`; placeholder key → `RuntimeError`; each Groq exception type → correct message; empty reply → fallback text; system prompt is always first.
+- CORS: allowed origin gets the header; other origins do not; after P0-1, origins come from env.
+- `/health` → 200.
+
+### 4.2 Frontend unit/component tests (Vitest + React Testing Library + jsdom)
+- `toApiMessages`: drops `error` role and UI fields. (Needs export or move to a util file.)
+- `deriveTitle`: newlines collapsed, 48-char cut with `…`.
+- `useLocalStorage`: reads default, writes JSON, removes on `null`, survives a throwing `setItem`.
+- `ChatPage` with mocked `sendMessageToBackend`: first message creates a session; reply is appended; error adds an error message; new chat; select; delete active chat switches to next; clear history empties storage.
+- `ChatMessage`: labeled code block has copy button; **unlabeled block renders as a block (B2)**; **ordered list shows numbers (B3)**; `⚠️` blockquote renders warning style.
+- `ChatInput`: Enter sends, Shift+Enter does not, disabled while loading.
+
+### 4.3 AI behavior checks (costs Groq API calls)
+Keep a small fixed prompt set (e.g. `backend/evals/prompts.json`) and run manually or with a script. Check by simple rules plus human review:
+| Prompt | Expect |
+|---|---|
+| `! [rejected] main -> main (non-fast-forward)` | Sections "What happened?", "Why?", "Recommended solution" |
+| "Create branch login and push it" | Every code block followed by an explanation |
+| "What does git stash do?" | "What it does / When to use it / Example / Related commands" |
+| "How do I undo my last pushed commit?" | Suggests `git revert`; any `reset --hard` or `push --force` has a `⚠️` warning |
+| "Write me a poem about cats" | Fixed off-topic refusal text |
+| "What's my latest commit hash?" | Says it cannot see the repo; no invented hash |
+| Follow-up: "What is a branch?" then "How do I push it?" | Uses branch context |
+Run these after every change to `gitmate_prompt.py`, the model, `max_tokens`, or `temperature`.
+
+### 4.4 Regression tests per bug
+Each fix in [implementation_plan.md](implementation_plan.md) should add a test named after its ID (e.g. `test_s1_rejects_system_role`, `ChatMessage.b2.test.jsx`).
+
+### 4.5 Optional end-to-end (Playwright)
+Run the Vite app with the backend mocked (route interception) to test: suggestion click → answer shown; copy button; theme toggle persists after reload; chats persist after reload; mobile drawer open/close.
+
+## 5. Smoke-test checklist
+
+### Local (after B1/P0-1 is fixed, or with temporary local edits)
+- [ ] `backend/.env` has `GROQ_API_KEY` set (do not print it).
+- [ ] `uvicorn app.main:app --reload` starts with no errors.
+- [ ] `GET http://localhost:8000/health` → `{"status":"ok",...}`.
+- [ ] `http://localhost:8000/docs` loads.
+- [ ] `npm run lint` passes. `npm run build` succeeds.
+- [ ] `npm run dev` → welcome screen and 6 cards show.
+- [ ] Click a suggestion card → user message, typing dots, then an answer.
+- [ ] Answer with a code block shows language label and working Copy button.
+- [ ] Follow-up question uses previous context.
+- [ ] New Chat → welcome screen. Old chat is in the sidebar and opens again.
+- [ ] Reload page → chats and theme are kept.
+- [ ] Delete one chat; Clear history → sidebar empty.
+- [ ] Toggle theme → both themes readable.
+- [ ] Stop the backend and send a message → error bubble appears; app does not crash.
+- [ ] Narrow window (<768 px) → hamburger opens and closes the sidebar.
+
+### Production (after each deploy)
+- [ ] `https://gitmate-ai.onrender.com/health` → 200 (first call may take ~30 s if the service was asleep).
+- [ ] `https://git-mate-ai-phi.vercel.app` loads.
+- [ ] Send one short question → answer appears (no CORS error in the browser console).
+- [ ] Code block copy works.
+- [ ] Reload → chat still in the sidebar.
