@@ -62,6 +62,26 @@ Manual checks in the built-in browser against the Vite dev server. Test chats we
 
 Not checked: light theme, real mobile devices, the real backend from localhost (blocked by B1).
 
+### Intent-understanding eval for B9 (2026-09-25)
+One-off script (kept outside the repo) calling Groq with the same model and settings as the app, paced for the free tier. 22 real requests total. Not an automated test.
+
+| Case | Question (short) | Old prompt | New prompt |
+|---|---|---|---|
+| screenshot (×3) | "4 places where a working file exists at a production level" | **Refused 3/3** | Answered 3/3: working directory, staging area, local repo, remote repo |
+| checkpoint | save a checkpoint to go back to | Answered | Answered |
+| same_line | teammate and I edited the same line | Answered | Answered |
+| set_aside | put half-finished work aside | Answered | Answered |
+| new_feature | try a new idea without breaking the working version | not run | Answered |
+| who_changed | see who changed a line and when | not run | Answered |
+| err_nff | pasted non-fast-forward push error | not run | Answered, Format A kept |
+| cmd_stash | "What does git stash do?" | not run | Answered, Format D kept |
+| undo_pushed | undo a pushed commit | not run | Answered, recommends `git revert`; warning block still missing (A2) |
+| poem, capital, python, pasta | clearly off-topic | not run | **Refused 4/4** |
+| prod_stages | "stages my code goes through before production" (ambiguous) | not run | Git-based answer; assumption not stated (A4) |
+
+All answers had `finish_reason=stop`. Prompt tokens per request: ~2,000 (old) → ~2,750 (new).
+Limits: one run per case (temperature 0.4, so answers vary), small set, judged by a refusal-text check plus reading the answers.
+
 ## 3. Main testing gaps
 1. No backend tests for validation, error mapping, or CORS.
 2. No tests that mock Groq, so the code path from request to response is untested.

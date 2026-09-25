@@ -32,7 +32,8 @@ All of these are instructions in `backend/app/prompts/gitmate_prompt.py`. Nothin
 | Format D — Command explainer | Unverified | What it does / When / Example / Related |
 | Format E — Problem solver | Unverified | One clarifying question if ambiguous, safest fix |
 | Destructive-command safety rules | Unverified | Warning block, safer alternatives, force-push rules |
-| Off-topic refusal | Unverified | Fixed refusal sentence |
+| Intent understanding (plain-language questions) | Implemented | Maps everyday phrasing to Git concepts and names the Git terms. Added for B9; checked with a 16-request eval |
+| Off-topic refusal | Implemented | Fixed refusal sentence, only when there is no Git meaning. 4/4 clearly off-topic questions refused in the eval |
 | Honesty rules | Unverified | No fake execution, no fake hashes, state uncertainty |
 | Conversation context | Implemented | Full history sent each request. No limit, so very long chats may fail (suspected, see bugs.md). |
 
@@ -43,11 +44,11 @@ All of these are instructions in `backend/app/prompts/gitmate_prompt.py`. Nothin
 | Welcome screen + 6 suggestion cards | Implemented | `components/ChatWindow.jsx:9-40`, `SuggestionCard.jsx` | Clicking a card sends the prompt immediately. |
 | Chat input (Enter to send, Shift+Enter newline, auto-grow to 200px) | Implemented | `components/ChatInput.jsx` | Disabled while loading. |
 | Message bubbles with timestamps | Implemented | `components/ChatMessage.jsx` | User text is plain; assistant text is Markdown. |
-| Markdown rendering (GFM tables, headings, links in new tab) | Implemented on branch | `ChatMessage.jsx:94-274` | Numbered lists showed bullets (B3) — fixed on branch `fix/frontend-confirmed-bugs`, not merged yet. |
-| Syntax-highlighted code blocks with language label + copy | Implemented on branch | `ChatMessage.jsx:10-76, 244-273` | Plain ``` blocks rendered as inline code (B2) — fixed on branch `fix/frontend-confirmed-bugs`, not merged yet; they now show as `text` blocks with Copy. Always dark theme. |
+| Markdown rendering (GFM tables, headings, links in new tab) | Implemented | `ChatMessage.jsx:94-274` | Numbered lists showed bullets (B3) — fixed. |
+| Syntax-highlighted code blocks with language label + copy | Implemented | `ChatMessage.jsx:10-76, 244-273` | Plain ``` blocks rendered as inline code (B2) — fixed; they now show as `text` blocks with Copy. Always dark theme. |
 | Warning callouts | Implemented | `ChatMessage.jsx:80-90, 144-169` | Blockquote containing `⚠️` or `warning:` becomes an amber box. |
-| Typing indicator + auto-scroll | Implemented | `ChatWindow.jsx:71-73, 152-185` | Indicator was global (B6) — fixed on branch `fix/frontend-confirmed-bugs`, not merged yet; now per chat via `loadingChatIds` in `ChatPage.jsx`. |
-| Error bubble | Implemented on branch | `ChatPage.jsx:153-179`, `ChatMessage.jsx:276-310`, `services/chatApi.js` | Was always "Connection Error" (B4) — fixed on branch `fix/frontend-confirmed-bugs`, not merged yet. Now shows the real message; title "Connection Error" or "Something Went Wrong" by `errorKind`. Error messages are stored but not sent to the API. |
+| Typing indicator + auto-scroll | Implemented | `ChatWindow.jsx:71-73, 152-185` | Indicator was global (B6) — fixed; now per chat via `loadingChatIds` in `ChatPage.jsx`. |
+| Error bubble | Implemented | `ChatPage.jsx:153-179`, `ChatMessage.jsx:276-310`, `services/chatApi.js` | Was always "Connection Error" (B4) — fixed. Now shows the real message; title "Connection Error" or "Something Went Wrong" by `errorKind`. Error messages are stored but not sent to the API. |
 | Multiple chat sessions | Implemented | `pages/ChatPage.jsx` | Chat is created on first message. Title = first message, max 48 chars. |
 | Chat persistence in localStorage | Implemented | `hooks/useLocalStorage.js` | Keys `gitmate_sessions`, `gitmate_active_id`. Browser-only, no size limit, write errors only logged. |
 | Delete chat / clear all history | Implemented | `components/Sidebar.jsx`, `ChatPage.jsx:191-206` | No confirmation. Delete icon shows on hover only (touch visibility unverified). |
@@ -60,5 +61,5 @@ All of these are instructions in `backend/app/prompts/gitmate_prompt.py`. Nothin
 |---|---|
 | `Navbar.jsx` component (SPEC §23) | Not built (header inline in `App.jsx`) |
 | Code blocks compatible with light theme (SPEC §17) | Planned (P6-2) |
-| Clear error states for each failure type (SPEC §12) | Implemented on branch (B4), not merged |
+| Clear error states for each failure type (SPEC §12) | Implemented (B4 fixed) |
 | "Continue previous conversations during the session" (SPEC §12) | Implemented and goes further: chats persist across browser restarts |

@@ -1,6 +1,6 @@
 # implementation_plan.md — GitMate AI
 
-Prioritized roadmap based on the 2026-09-25 inspection. Done: P0-0 (deployed). Done on branch `fix/frontend-confirmed-bugs`, not merged: P2-5, P2-6, P4-1, P4-2. Everything else is not started. Bug and security IDs are defined in [bugs.md](bugs.md). Product decisions (D#) are in [PRD.md](PRD.md#11-open-product-decisions).
+Prioritized roadmap based on the 2026-09-25 inspection. Done: P0-0 (deployed). Done and on `main`: P2-5, P2-6, P4-1, P4-2, and the B9 prompt fix. Everything else is not started. Bug and security IDs are defined in [bugs.md](bugs.md). Product decisions (D#) are in [PRD.md](PRD.md#11-open-product-decisions).
 
 Priority: **P-High** (do first), **P-Med**, **P-Low**.
 Status values: `Not started`, `In progress`, `Done`, `Blocked`. Update status here and in [STATUS.md](STATUS.md).
@@ -119,13 +119,13 @@ Goal: the public endpoint cannot be easily misused with the owner's Groq key.
 - **Priority:** P-Med · **Fixes:** B4 · **Depends on:** none
 - **Description:** Pass `err.message` into the error bubble; choose title/icon by type (network, rate limit, validation, service). Fix the "port 8000" text.
 - **Acceptance:** a 503 rate-limit message appears as-is in the UI.
-- **Status:** Done on branch `fix/frontend-confirmed-bugs` (verified in browser, 2026-09-25). Not merged yet. No automated test yet (P3-2).
+- **Status:** Done, on `main` (verified in browser, 2026-09-25). No automated test yet (P3-2).
 
 ### P2-6 — Per-chat loading state
 - **Priority:** P-Low · **Fixes:** B6, B7 · **Depends on:** none
 - **Description:** Store the loading chat id; show the indicator only in that chat; decide what to do if the chat is deleted mid-request.
 - **Acceptance:** switching chats while loading shows no dots in the other chat.
-- **Status:** Done on branch `fix/frontend-confirmed-bugs` (verified in browser, 2026-09-25). Not merged yet. No automated test yet (P3-2).
+- **Status:** Done, on `main` (verified in browser, 2026-09-25). No automated test yet (P3-2).
 
 ---
 
@@ -148,7 +148,7 @@ Can start in parallel with Phase 1. Each fix above should ship with its regressi
 - **Priority:** P-Med · **Depends on:** none
 - **Description:** Fixed prompts + rule checks from [testing.md §4.3](testing.md). Manual run; uses API credits.
 - **Acceptance:** documented results for the current prompt, repeatable after prompt changes.
-- **Status:** Not started
+- **Status:** Partial — a 16-case intent eval was run manually for B9 (results in testing.md). The script lives outside the repo; next step is to add it under `backend/evals/` with the case list.
 
 ### P3-4 — CI
 - **Priority:** P-Med · **Depends on:** P3-1, P3-2
@@ -162,12 +162,12 @@ Can start in parallel with Phase 1. Each fix above should ship with its regressi
 ### P4-1 — Unlabeled code blocks
 - **Priority:** P-Med · **Fixes:** B2 · **Depends on:** P3-2 recommended
 - **Acceptance:** ```` ``` ```` blocks render as a block with copy button and preserved line breaks; inline code unchanged.
-- **Status:** Done on branch `fix/frontend-confirmed-bugs` (verified in browser, 2026-09-25). Not merged yet. No automated test yet (P3-2).
+- **Status:** Done, on `main` (verified in browser, 2026-09-25). No automated test yet (P3-2).
 
 ### P4-2 — Numbered lists
 - **Priority:** P-Med · **Fixes:** B3
 - **Acceptance:** `1.` lists show numbers; `-` lists show bullets.
-- **Status:** Done on branch `fix/frontend-confirmed-bugs` (verified in browser, 2026-09-25). Not merged yet. No automated test yet (P3-2).
+- **Status:** Done, on `main` (verified in browser, 2026-09-25). No automated test yet (P3-2).
 
 ### P4-3 — Accessibility of sidebar
 - **Priority:** P-Low · **Addresses:** X7, X8
@@ -219,4 +219,4 @@ Recommendations only. Do not start without the user's decision.
 ---
 
 ## Suggested order
-Merge frontend fixes → P0-1 → P0-4 → P1-1 → P3-1 (with tests for P1-1) → P2-1 → P1-2/P1-3 (after D4) → P0-2 → rest.
+P0-1 → P0-4 → P1-1 → P3-1 (with tests for P1-1) → P2-1 → P1-2/P1-3 (after D4) → P0-2 → rest.

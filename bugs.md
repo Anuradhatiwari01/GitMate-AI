@@ -1,8 +1,8 @@
 # bugs.md — GitMate AI
 
 Bugs and issues found by inspecting the code on 2026-09-25.
-- **Fixed and deployed:** B8.
-- **Fixed on branch `fix/frontend-confirmed-bugs` (not merged yet):** B2, B3, B4, B6, B7.
+- **Fixed and deployed:** B8 (user confirmed production works).
+- **Fixed and on `main` (commit `a09857b`; live deploy not checked):** B2, B3, B4, B6, B7, B9.
 - Everything else is open.
 
 How evidence is labeled:
@@ -26,6 +26,15 @@ Fix tasks are in [implementation_plan.md](implementation_plan.md).
 - **Ongoing risk:** the model is still hardcoded, and Groq can change free-tier models again with little notice. Recommended follow-up: task P0-4 (model name from env var).
 - **Deployed:** merged in PR #1 (`aa88bad`). The user confirmed production chat works (2026-09-25).
 
+### B9 — Plain-language Git questions were refused as off-topic · Medium · FIXED (on main)
+- **File:** `backend/app/prompts/gitmate_prompt.py`
+- **Report:** the user asked "in my creative problem solving, i am learning 4 places where a working file exists at a production level, what are those 4 places" and got the fixed refusal. Adding "local repository, remote repository" made it answer correctly.
+- **Evidence (Verified 2026-09-25):** with the old prompt, the exact question was refused **3 out of 3** times (real `gpt-oss-120b` calls, same settings as the app). Other plain-language questions (save a checkpoint, same line edited, put work aside) were answered, so the model was not rejecting all non-Git wording. It rejected a question whose framing ("creative problem solving", "production level", "working file") sounded non-Git and had no Git words.
+- **Root cause:** the prompt opened with "Your domain is Git and GitHub ONLY. If a user asks anything outside this domain, respond with: ..." and repeated "Do NOT answer questions outside Git and GitHub", but gave **no guidance on how to decide** what is in the domain. The model judged by surface vocabulary.
+- **Fix:** new `UNDERSTANDING USER INTENT` section: maps common plain-language phrasings to Git concepts; a 3-step rule (clear Git meaning → answer and name the Git terms; possible Git meaning → answer the Git side or ask one question; no Git meaning → refuse); framing words alone never make a question off-topic; explicit guard against over-inferring general coding questions. The top-of-prompt scope line and the prohibition were reworded to match.
+- **Verified after fix:** 16-request eval (see [testing.md](testing.md)): screenshot question answered correctly 3/3; 5 other plain-language questions answered; 3 Git-term regressions kept their formats; 4 off-topic questions (poem, geography, Python, cooking) still refused.
+- **Cost:** the system prompt grew from ~2,000 to ~2,750 tokens per request (about +38%). On the free tier (8K tokens/minute) that means roughly 2–3 messages per minute site-wide instead of ~3 (X11).
+
 ### B1 — Local development is broken without code edits · High
 - **Files:** `frontend/src/services/chatApi.js:9`, `backend/app/main.py:40-42`
 - **Evidence (Verified):** `BACKEND_URL` is hardcoded to `https://gitmate-ai.onrender.com`. CORS allows only `https://git-mate-ai-phi.vercel.app`. A CORS preflight from `http://localhost:5173` returned **400** with no `access-control-allow-origin` header (TestClient).
@@ -35,19 +44,19 @@ Fix tasks are in [implementation_plan.md](implementation_plan.md).
 - **Note:** the root `README.md` (added 2026-09-25) tells users to set `VITE_BACKEND_URL` in `frontend/.env`. That has no effect until this bug is fixed.
 - **Proposed fix:** read `VITE_BACKEND_URL` with a localhost fallback; read allowed origins from an env var (e.g. `ALLOWED_ORIGINS`, comma-separated) with the Vercel URL as default. Fix the comments. Task P0-1.
 
-### B2 — Fenced code without a language renders as inline code · Medium · FIXED on branch
+### B2 — Fenced code without a language renders as inline code · Medium · FIXED (on main)
 - **File:** `frontend/src/components/ChatMessage.jsx:228-257`
 - **Evidence (Verified in-memory render):** react-markdown 10.1.0 does not pass an `inline` prop, so `inline` is always `undefined`. A ```` ``` ```` block without a language has no `className`, so the code falls into the inline-code branch. The `pre` wrapper is also removed (`pre` returns a fragment).
 - **Effect:** such blocks get a small inline pill style, no copy button, no language label. Because there is no `<pre>` and no `whitespace-pre` class, line breaks will likely collapse into one line (browser rendering not checked). The system prompt allows unlabeled fences ("```bash, ```text, ```"), so this can happen in real answers.
 - **Fix (P4-1):** the `code` renderer treats content as a block when it has a `language-*` class **or contains a newline** (fenced blocks always end in one; inline code never has one). Unlabeled blocks now render with `CodeHighlighter` labelled `text`. Verified in the browser: 2-line unlabeled block shows as a block with Copy and both lines; inline code unchanged.
 
-### B3 — Numbered lists show bullets instead of numbers · Medium-Low · FIXED on branch
+### B3 — Numbered lists show bullets instead of numbers · Medium-Low · FIXED (on main)
 - **File:** `frontend/src/components/ChatMessage.jsx:127-141`
 - **Evidence (Verified in-memory render + code reading):** the custom `li` always renders a "•" and `ol` has no number style (Tailwind preflight removes list markers).
 - **Effect:** step-by-step instructions (merge conflict steps, error fixes) lose their order numbers.
 - **Fix (P4-2):** markers now come from CSS (`list-decimal` on `ol`, `list-disc` on `ul`, indigo `marker:` color); the custom "•" span was removed; `ol` passes `start` through. Verified in the browser: computed `list-style-type` is `decimal` for `ol` and `disc` for `ul`.
 
-### B4 — Real error messages are hidden from the user · Medium · FIXED on branch
+### B4 — Real error messages are hidden from the user · Medium · FIXED (on main)
 - **Files:** `frontend/src/pages/ChatPage.jsx:147-161`, `frontend/src/components/ChatMessage.jsx:262-283`, `frontend/src/services/chatApi.js:38-40`
 - **Evidence (Code reading):** `chatApi.js` builds a useful message from the backend `detail` (e.g. rate limit). `ChatPage` uses `catch { ... }` without the error and always stores "Unable to connect to GitMate AI…". `ErrorBubble` always shows the title "Connection Error" and a Wi-Fi-off icon.
 - **Effect:** a rate limit, a Groq outage, or a 422 all look like a network problem. The network message in `chatApi.js` mentions "port 8000", which is wrong in production (not shown today because of this bug).
@@ -60,13 +69,13 @@ Fix tasks are in [implementation_plan.md](implementation_plan.md).
 - **Effect:** while one Groq request is waiting, that worker cannot serve other requests, including `/health`. Real impact under load was **not measured**.
 - **Proposed fix:** use `AsyncGroq` with `await`, or make the route a plain `def` so FastAPI runs it in a threadpool. Task P2-1.
 
-### B6 — One global loading state for all chats · Low · FIXED on branch
+### B6 — One global loading state for all chats · Low · FIXED (on main)
 - **Files:** `frontend/src/pages/ChatPage.jsx:63`, `frontend/src/components/ChatWindow.jsx:152`
 - **Evidence (Code reading):** `isLoading` is not tied to a chat. If you switch chats while waiting, the typing indicator appears in the other chat, and the input is disabled everywhere. The reply still goes to the correct chat.
 - **Fix (P2-6):** `isLoading` replaced by `loadingChatIds` (array of chat ids waiting for a reply). The typing indicator and input lock apply only to the active chat if it is waiting; other chats stay usable and can send in parallel. Verified in the browser: while chat A waited, chat B showed no dots and an enabled input; the reply landed in chat A only.
 - **Note:** sending in several chats at once means more parallel Groq calls against the free-tier per-minute limit (X11).
 
-### B7 — Reply is silently lost if its chat is deleted mid-request · Low · RESOLVED on branch (by design)
+### B7 — Reply is silently lost if its chat is deleted mid-request · Low · RESOLVED (by design, on main)
 - **File:** `frontend/src/pages/ChatPage.jsx:134-146`
 - **Evidence (Code reading):** the reply is added with `prev.map(s => s.id === chatId ? ... : s)`. If the chat was deleted or history was cleared, no session matches and the reply is dropped with no message.
 - **Resolution (P2-6):** dropping the reply is the intended behavior — the user deleted that conversation. A code comment now says so. Verified in the browser: deleting a chat mid-request keeps it deleted, the late reply is dropped, and no loading state gets stuck.
@@ -115,7 +124,7 @@ Checked and OK: `backend/.env` was never committed (`git log --all` shows no his
 
 | ID | Issue | Evidence | Files |
 |---|---|---|---|
-| X1 | Long chats may exceed the model context or the free-tier 8K tokens/minute limit and fail with a generic 503 | Full history is always sent; no trimming; system prompt alone is ~2,000 tokens (measured) | `ChatPage.jsx:129`, `ai_service.py:66-69` |
+| X1 | Long chats may exceed the model context or the free-tier 8K tokens/minute limit and fail with a generic 503 | Full history is always sent; no trimming; system prompt alone is ~2,750 tokens (measured after B9 fix) | `ChatPage.jsx:129`, `ai_service.py:66-69` |
 | X2 | Long answers may be cut at 2048 tokens with no notice | `MAX_TOKENS=2048` (shared with hidden reasoning); `finish_reason` not checked. Test answers used only 200–400 tokens | `ai_service.py:27, 83` |
 | X3 | Cold start makes the first message very slow with no feedback | First `/health` took ~32 s in production; `fetch` has no timeout; UI only shows dots | `chatApi.js:28-34` |
 | X4 | Double send if two sends fire in the same tick | `isLoading` guard reads a closure value; state updates are async | `ChatPage.jsx:81` |
@@ -125,17 +134,18 @@ Checked and OK: `backend/.env` was never committed (`git log --all` shows no his
 | X8 | Sidebar chat items cannot be opened by keyboard | Clickable `div` with no role or tabIndex | `Sidebar.jsx:140-151` |
 | X9 | Delete chat and clear history act instantly with no confirm | No dialog | `Sidebar.jsx:155, 189` |
 | X10 | Some language names may not match (e.g. `shell-session`) | Regex `language-(\w+)` stops at `-` | `ChatMessage.jsx:236` |
-| X11 | Free-tier limits too small for a public app: 30 requests/min, 8K tokens/min, 1K requests/day, 200K tokens/day for `gpt-oss-120b`, shared by all visitors | Groq rate-limits page; ~2,200 tokens per request measured → roughly 3 messages/minute site-wide | `ai_service.py` (see S3) |
+| X11 | Free-tier limits too small for a public app: 30 requests/min, 8K tokens/min, 1K requests/day, 200K tokens/day for `gpt-oss-120b`, shared by all visitors | Groq rate-limits page; ~2,750 prompt tokens + ~200–450 answer tokens per request measured → roughly 2–3 messages/minute site-wide | `ai_service.py` (see S3) |
 
 | X12 | Chat input can start very tall (200px) when empty on first load; shrinks to normal (~27px) after typing | Seen 2026-09-25 in the built-in browser pane while it was hidden — may be a test artifact (height measured before layout finished). `ChatInput` measures `scrollHeight` only when `value` changes. Not reproduced in a normal browser | `ChatInput.jsx:16-21` |
 | X13 | Warning callouts show two warning icons | The callout adds an `AlertTriangle` icon, and the AI's text already starts with "⚠️". Seen in browser screenshot; cosmetic | `ChatMessage.jsx` blockquote renderer |
 
-### AI behavior observations (from 3 real answers with `gpt-oss-120b`, 2026-09-25)
+### AI behavior observations (from ~20 real answers with `gpt-oss-120b`, 2026-09-25)
 Small sample. Not bugs yet; re-check with the full eval set (P3-3).
 - **Good:** error analyzer used "What happened? / Why? / Recommended solution"; commands were each explained; follow-up used context; undo-pushed-commit recommended `git revert` first.
 - **A1 — internal label leaked:** one answer contained the heading "Solution (FORMAT E)". The prompt's format names are visible to users.
-- **A2 — missing warning block:** the same answer mentioned `git reset --hard` + force push as a last resort in plain text, with no `⚠️ Warning` blockquote, which the prompt's Rule 2 requires.
+- **A2 — missing warning block:** the same answer mentioned `git reset --hard` + force push as a last resort in plain text, with no `⚠️ Warning` blockquote, which the prompt's Rule 2 requires. **Seen again** after the B9 fix: the undo-pushed-commit answer listed `git reset --hard` and `git push --force-with-lease` under "Related commands" with only a short "should be avoided" note and no warning block.
 - These answers used numbered lists and code inside list items, which hit B3.
+- **A4 — assumption not stated:** for the ambiguous "What stages does my code go through before it reaches production?", the new prompt gave a reasonable Git answer (working directory → staging → local → remote), but did not say it was assuming a Git meaning, as the prompt's case 2 asks. A user who meant dev/staging/prod environments would not know they could ask again.
 
 ---
 

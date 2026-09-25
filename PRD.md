@@ -41,10 +41,10 @@ Success metrics: **not defined yet** (open decision D10).
 | W3 | Paste a Git error → get "What happened / Why / Recommended solution / Warning" | Existing (prompt-driven; quality unverified) |
 | W4 | Describe a situation → get commands, each followed by an explanation | Existing (prompt-driven; quality unverified) |
 | W5 | Ask a follow-up ("how do I push it?") → the answer uses earlier context | Existing (full history sent each time) |
-| W6 | Copy a command or code block | Existing on branch — all code blocks get a copy button (B2 fix, not merged) |
+| W6 | Copy a command or code block | Existing — all code blocks get a copy button (B2 fixed) |
 | W7 | Start a new chat, switch between chats, delete a chat, clear all history | Existing (browser-only storage) |
 | W8 | Switch light/dark theme; choice is remembered | Existing |
-| W9 | See loading state and error state | Existing on branch — real error message and type shown (B4 fix, not merged) |
+| W9 | See loading state and error state | Existing — real error message and type shown (B4 fixed) |
 
 ## 6. Functional requirements
 | ID | Requirement | Status |
@@ -54,12 +54,13 @@ Success metrics: **not defined yet** (open decision D10).
 | FR3 | Answer formats: A error analyzer, B command generator, C concept explainer, D command explainer, E problem solver | Existing (prompt only; not enforced or tested) |
 | FR4 | Destructive commands must come with a warning and a safer alternative when one exists | Existing (prompt only; not enforced or tested) |
 | FR5 | Off-topic questions get a fixed refusal message | Existing (prompt only) |
-| FR6 | Markdown rendering: headings, lists, tables, inline code, fenced code with language label and copy, warning callouts | Existing on branch (B2, B3 fixed, not merged) |
+| FR5a | Questions asked in plain, non-Git words are understood and mapped to Git concepts, with the Git terms named in the answer | Existing (prompt only; fixed in B9) |
+| FR6 | Markdown rendering: headings, lists, tables, inline code, fenced code with language label and copy, warning callouts | Existing (B2, B3 fixed) |
 | FR7 | Multiple chat sessions with titles from the first message, stored in the browser | Existing |
 | FR8 | Theme toggle with persistence and OS default | Existing |
 | FR9 | Responsive layout with mobile sidebar drawer | Existing (mobile delete button visibility unverified) |
 | FR10 | Health check endpoint | Existing (`GET /health`) |
-| FR11 | Clear, specific error messages to the user (rate limit, service down, bad input) | Existing on branch (B4 fix, not merged) |
+| FR11 | Clear, specific error messages to the user (rate limit, service down, bad input) | Existing (B4 fixed) |
 | FR12 | Code blocks that match light and dark theme (SPEC §17) | Planned — code blocks are always dark |
 | FR13 | Streaming responses | Planned / undecided (D2) |
 
