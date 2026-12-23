@@ -8,7 +8,7 @@ import { useLocalStorage, clearAllStorage, STORAGE_KEYS } from '../hooks/useLoca
 
 /**
  * Strips UI-only fields and filters role:'error' messages before sending to
- * the backend. Pydantic only accepts role: user | assistant | system.
+ * the backend. Pydantic only accepts role: user | assistant.
  */
 function toApiMessages(messages) {
   return messages

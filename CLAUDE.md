@@ -26,6 +26,7 @@ GitMate AI is a chat assistant for Git and GitHub. It explains concepts and comm
 SPEC.md                               Original build spec (intent, not current truth)
 backend/app/main.py                   FastAPI app, CORS, router mount, /health
 backend/app/routes/chat.py            POST /api/chat
+backend/app/rate_limit.py             Per-IP rate limit for /api/chat
 backend/app/schemas/chat.py           Pydantic request/response models
 backend/app/services/ai_service.py    The only place that calls Groq (model, max_tokens, temperature)
 backend/app/prompts/gitmate_prompt.py SYSTEM_PROMPT (persona, formats A–E, safety rules)
@@ -63,7 +64,7 @@ npm run preview
 - `backend/app/main.py` only allows the Vercel origin in CORS, so `http://localhost:5173` is rejected.
 To work locally you must temporarily point `BACKEND_URL` to `http://localhost:8000` and add `http://localhost:5173` to `ALLOWED_ORIGINS`. Do not commit those edits. The real fix is task P0-1 in [implementation_plan.md](implementation_plan.md).
 
-Tests: none exist. See [testing.md](testing.md).
+Backend tests: `cd backend`, `pip install -r requirements-dev.txt`, `python -m pytest`. No frontend tests. See [testing.md](testing.md).
 
 ## Conventions seen in the code
 - Files start with a docstring or block comment that explains the file's purpose.

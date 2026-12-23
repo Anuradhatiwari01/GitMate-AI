@@ -4,19 +4,40 @@ POST /api/chat — the single endpoint the React frontend calls.
 
 Flow:
   1. Validate the incoming JSON body against ChatRequest (Pydantic)
-  2. Convert the Pydantic message objects to plain dicts for the AI service
-  3. Call get_gitmate_response() to get the LLM reply
-  4. Return the reply wrapped in ChatResponse
+  2. Apply the per-visitor rate limit and the message length limit
+  3. Convert the messages to plain dicts and drop old history
+  4. Call get_gitmate_response() to get the LLM reply
+  5. Return the reply wrapped in ChatResponse
 """
 
 import logging
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 
+from app.rate_limit import CHAT_RATE_LIMIT, limiter
 from app.schemas.chat import ChatRequest, ChatResponse
 from app.services.ai_service import get_gitmate_response
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+
+# ── Input limits ──────────────────────────────────────────────────────────────
+# Sized for the Groq free tier (8K tokens/minute, ~2,750 used by the prompt).
+
+MAX_MESSAGE_CHARS = 8_000
+MAX_HISTORY_CHARS = 12_000
+MAX_HISTORY_MESSAGES = 20
+
+
+def trim_history(messages: list[dict]) -> list[dict]:
+    """Keep the newest messages that fit the limits, so long chats keep working."""
+    kept = []
+    total = 0
+    for message in reversed(messages[-MAX_HISTORY_MESSAGES:]):
+        total += len(message["content"])
+        if total > MAX_HISTORY_CHARS:
+            break
+        kept.append(message)
+    return kept[::-1]
 
 
 @router.post(
@@ -30,7 +51,8 @@ router = APIRouter()
     ),
     tags=["Chat"],
 )
-async def chat(request: ChatRequest) -> ChatResponse:
+@limiter.limit(CHAT_RATE_LIMIT)
+async def chat(request: Request, body: ChatRequest) -> ChatResponse:
     """
     POST /api/chat
 
@@ -49,16 +71,21 @@ async def chat(request: ChatRequest) -> ChatResponse:
     }
     """
 
+    # Only the newest message is rejected for length. An oversized old message
+    # stays in the browser's history and would otherwise block that chat forever.
+    if len(body.messages[-1].content) > MAX_MESSAGE_CHARS:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Your message is too long. Please keep it under {MAX_MESSAGE_CHARS:,} characters.",
+        )
+
     # Convert Pydantic Message objects → plain dicts expected by the Groq SDK
-    messages = [
-        {"role": msg.role, "content": msg.content}
-        for msg in request.messages
-    ]
+    messages = trim_history([msg.model_dump() for msg in body.messages])
 
     logger.info(
         "Chat request received: %d message(s), last role=%s",
         len(messages),
-        messages[-1]["role"] if messages else "none",
+        messages[-1]["role"],
     )
 
     try:

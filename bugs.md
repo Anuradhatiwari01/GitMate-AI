@@ -3,6 +3,7 @@
 Bugs and issues found by inspecting the code on 2026-09-25.
 - **Fixed and deployed:** B8 (user confirmed production works).
 - **Fixed and on `main` (commit `a09857b`; live deploy not checked):** B2, B3, B4, B6, B7, B9.
+- **Fixed in code 2026-12-23, not deployed:** S1, S2, S3.
 - Everything else is open.
 
 How evidence is labeled:
@@ -84,22 +85,24 @@ Fix tasks are in [implementation_plan.md](implementation_plan.md).
 
 ## 2. Security issues (confirmed)
 
-### S1 — Clients can send `system` messages · Medium
+### S1 — Clients can send `system` messages · Medium · FIXED in code 2026-12-23 (not deployed)
 - **File:** `backend/app/schemas/chat.py:16`
 - **Evidence (Verified):** a request with `role: "system"` passed validation and reached the AI service.
 - **Effect:** anyone calling the API can add their own system instructions and override the GitMate scope and safety rules, using the project's Groq key as a free general LLM.
-- **Proposed fix:** allow only `user` and `assistant` from clients. The frontend never sends `system`. Task P1-1.
+- **Fix:** only `user` and `assistant` are accepted; `system` → 422. Task P1-1.
 
-### S2 — No input size or count limits · Medium-High
+### S2 — No input size or count limits · Medium-High · FIXED in code 2026-12-23 (not deployed)
 - **File:** `backend/app/schemas/chat.py:21-39`
 - **Evidence (Verified):** a 200,000-character message passed validation. There is no limit on number of messages. Whitespace-only content is accepted.
 - **Effect:** large requests cost Groq tokens or fail on the model context limit (then return a generic 503).
-- **Proposed fix:** `max_length` on content, max number of messages, strip whitespace. Values need decision D4. Task P1-2.
+- **Fix:** whitespace is stripped and empty content rejected; newest message over 8,000 characters → 422 with a clear message; older history is trimmed to 20 messages / 12,000 characters instead of rejected, so long chats keep working. Task P1-2.
+- **Remaining:** the raw request body size is not capped.
 
-### S3 — No rate limiting or authentication on a public endpoint · Medium
+### S3 — No rate limiting or authentication on a public endpoint · Medium · FIXED in code 2026-12-23 (not deployed)
 - **Evidence (Code reading):** no middleware, no auth, no limiter. The endpoint uses the owner's Groq key.
 - **Effect:** anyone can script calls and use up the Groq quota; normal users then get 503 errors.
-- **Proposed fix:** per-IP rate limit (e.g. `slowapi`) — needs decision D4. Task P1-3.
+- **Fix:** `slowapi`, 5/minute and 40/day per IP, → 429. IP comes from `CF-Connecting-IP`, not the fakeable `X-Forwarded-For`. Task P1-3.
+- **Remaining:** counts are in memory, so they reset when Render restarts or sleeps. Not verified that Render passes `CF-Connecting-IP`; without it all visitors would share one limit. Check after deploy.
 
 ### S4 — Error text reveals server setup · Low
 - **File:** `backend/app/services/ai_service.py:60-63`
