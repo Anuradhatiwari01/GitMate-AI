@@ -69,16 +69,20 @@ Request:
   ]
 }
 ```
-Rules (from `schemas/chat.py`, verified with TestClient):
+Rules (from `schemas/chat.py` and `routes/chat.py`, covered by `backend/tests/test_chat.py`):
 - `messages`: list, at least 1 item.
-- `role`: one of `user`, `assistant`, `system`. Clients may send `system` (S1).
-- `content`: string, at least 1 character. Whitespace-only is accepted. No maximum length (200,000 characters accepted in a test).
+- `role`: `user` or `assistant`.
+- `content`: string, stripped, at least 1 character. The newest message may have at most 8,000.
+- Only the newest 20 messages / 12,000 characters are sent to the model; older ones are dropped.
+- Rate limit per IP: 5/minute, 40/day.
 
 Responses:
 | Status | Body | When |
 |---|---|---|
 | 200 | `{ "response": "<markdown text>" }` | Success, or Groq returned empty text (fixed fallback message) |
 | 422 | FastAPI validation error (`detail` is a list) | Schema invalid |
+| 422 | `{ "detail": "<message>" }` | Newest message too long |
+| 429 | `{ "detail": "<message>" }` | Visitor hit the rate limit |
 | 503 | `{ "detail": "<message>" }` | Missing key, rate limit, connection error, Groq HTTP error, any other exception |
 
 **`GET /health`** → `200 {"status": "ok", "service": "GitMate AI"}`.

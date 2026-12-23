@@ -1,13 +1,14 @@
 # testing.md — GitMate AI
 
-Last updated: 2026-09-25.
+Last updated: 2026-12-23.
 
 ## 1. Current state (evidence-based)
-- **Test files:** none. No `tests/` folder, no `*.test.*` or `*_test.py` files.
-- **Test frameworks:** none installed or configured. No pytest in `requirements.txt`; no Vitest, Jest, or Playwright in `package.json`.
+- **Test files:** `backend/tests/test_chat.py` (10 tests, passed 2026-12-23, Groq mocked). None for the frontend.
+- **Run:** `cd backend`, `pip install -r requirements-dev.txt`, `python -m pytest`.
+- **Test frameworks:** pytest (`backend/requirements-dev.txt`). No Vitest, Jest, or Playwright in `package.json`.
 - **CI:** none. No `.github/workflows/`.
 - **Lint:** `oxlint` via `npm run lint` (config `frontend/.oxlintrc.json`). No Python linter or formatter configured.
-- **Coverage:** 0% automated coverage.
+- **Coverage:** `/api/chat` route only; not measured.
 - **AI quality:** never measured. No eval prompts or scripts.
 
 ## 2. What was run during the 2026-09-25 inspection
@@ -83,8 +84,8 @@ All answers had `finish_reason=stop`. Prompt tokens per request: ~2,000 (old) �
 Limits: one run per case (temperature 0.4, so answers vary), small set, judged by a refusal-text check plus reading the answers.
 
 ## 3. Main testing gaps
-1. No backend tests for validation, error mapping, or CORS.
-2. No tests that mock Groq, so the code path from request to response is untested.
+1. No backend tests for `ai_service.py` error mapping or rejected CORS origins.
+2. The Groq client itself is not mocked, so `ai_service.py` is untested.
 3. No frontend tests for session logic (create, select, delete, clear, title) or Markdown rendering.
 4. No checks that the AI follows formats A–E, safety warnings, or off-topic refusal.
 5. No regression tests for the bugs in [bugs.md](bugs.md).

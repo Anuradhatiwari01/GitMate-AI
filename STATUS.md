@@ -1,9 +1,9 @@
 # STATUS — GitMate AI
 
-**Last updated:** 2026-09-25 (session 2: model switch, frontend fixes, intent-understanding prompt fix)
+**Last updated:** 2026-12-23 (session 3: expired Groq key replaced, S1–S3 fixed in code)
 
 ## Stage
-**Deployed beta / MVP.** The live site works (the user confirmed after PR #1). It is **not production-hardened**: no automated tests, no abuse protection, and local development is broken.
+**Deployed beta / MVP.** The live site works (the user confirmed after PR #1). It is **not production-hardened**: few automated tests, abuse protection not deployed yet, and local development is broken.
 
 Live: frontend https://git-mate-ai-phi.vercel.app · backend https://gitmate-ai.onrender.com.
 
@@ -47,10 +47,10 @@ Full list: [FEATURES.md](FEATURES.md).
 AI behavior still open: A1 (format label leaks), A2 (destructive commands without ⚠️ block — seen twice), A4 (ambiguous questions: assumption not stated).
 
 ## Security concerns
-S1 client can send `system` role · S2 no input limits · S3 no rate limit/auth (more urgent on the free tier, see X11) · S4 error text leaks setup hint (visible in the UI since the B4 fix, if the key is ever missing) · S5 public `/docs` (decision) · S6 unneeded `allow_credentials`.
+S1, S2, S3 fixed in code 2026-12-23, **not deployed** · S4 error text leaks setup hint (visible in the UI since the B4 fix, if the key is ever missing) · S5 public `/docs` (decision) · S6 unneeded `allow_credentials`.
 
 ## Testing status
-No automated tests, no CI. `oxlint` and `npm run build` pass. Manual checks this session: model switch (4 real requests), frontend fixes in the browser with a mocked backend, and a 22-request intent eval for B9. See [testing.md](testing.md).
+10 backend tests pass (`backend/tests/test_chat.py`, Groq mocked, 2026-12-23). No CI. `oxlint` and `npm run build` pass. Manual checks this session: model switch (4 real requests), frontend fixes in the browser with a mocked backend, and a 22-request intent eval for B9. See [testing.md](testing.md).
 
 ## Tasks
 **Completed (2026-09-25)**
@@ -59,15 +59,19 @@ No automated tests, no CI. `oxlint` and `npm run build` pass. Manual checks this
 - P2-5, P2-6, P4-1, P4-2: frontend fixes (B2, B3, B4, B6, B7). Verified in browser. On `main`.
 - B9: intent-understanding prompt fix. Verified with the eval. On `main`.
 
+**Completed (2026-12-23)**
+- Expired `GROQ_API_KEY` replaced on Render and locally by the owner; live chat confirmed working.
+- P1-1, P1-2, P1-3 in code (S1–S3), P3-1 started. Not deployed.
+
 **Pending** — everything else in [implementation_plan.md](implementation_plan.md).
 
 ## Current phase
 Phase 0 (Development environment).
 
 ## Next recommended task
-1. **Check the live site** after the latest deploy: ask the screenshot question, and one question whose answer has numbered steps and a code block.
+1. **Deploy S1–S3**, then check that the rate limit is per visitor (hit it on one network, then try from another).
 2. **P0-1** — config-driven URL and CORS, including Vercel preview URLs (fixes B1; makes the README's local setup true).
-3. **P1-1 / P1-2 / P1-3** — reject client `system` messages, add input limits, add rate limiting (S1–S3).
+3. Confirm the limits in D4 and D5, and check the real Groq quota: its page appeared to show 10 requests/min and 100/day for this model on 2026-12-23, lower than the numbers above.
 4. Fix A2 in the prompt (require the ⚠️ block even in "Related commands") and A4 (state the assumption for ambiguous questions).
 
 ## Blockers / unknowns

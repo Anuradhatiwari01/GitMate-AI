@@ -6,21 +6,20 @@ Request  → ChatRequest   (list of messages with role + content)
 Response → ChatResponse  (single AI response string)
 """
 
-from typing import Literal
-from pydantic import BaseModel, Field
+from typing import Annotated, Literal
+from pydantic import BaseModel, Field, StringConstraints
 
 
 class Message(BaseModel):
     """A single turn in the conversation."""
 
-    role: Literal["user", "assistant", "system"] = Field(
+    role: Literal["user", "assistant"] = Field(
         ...,
         description="Who authored this message.",
         examples=["user", "assistant"],
     )
-    content: str = Field(
+    content: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)] = Field(
         ...,
-        min_length=1,
         description="The text content of the message.",
         examples=["What is git rebase?"],
     )

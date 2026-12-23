@@ -50,7 +50,7 @@ Success metrics: **not defined yet** (open decision D10).
 | ID | Requirement | Status |
 |---|---|---|
 | FR1 | Backend exposes `POST /api/chat` taking the full message history and returning `{ "response": string }` | Existing |
-| FR2 | Backend adds the GitMate system prompt; frontend never sends it | Existing (but backend also accepts client `system` messages — S1) |
+| FR2 | Backend adds the GitMate system prompt; frontend never sends it | Existing (client `system` messages rejected — S1) |
 | FR3 | Answer formats: A error analyzer, B command generator, C concept explainer, D command explainer, E problem solver | Existing (prompt only; not enforced or tested) |
 | FR4 | Destructive commands must come with a warning and a safer alternative when one exists | Existing (prompt only; not enforced or tested) |
 | FR5 | Off-topic questions get a fixed refusal message | Existing (prompt only) |
@@ -68,7 +68,7 @@ Success metrics: **not defined yet** (open decision D10).
 | ID | Requirement | Status |
 |---|---|---|
 | NFR1 | Groq API key stays on the backend only | Existing (verified: frontend has no key) |
-| NFR2 | Public endpoint must resist abuse (input size limits, rate limits) | Missing (S2, S3) |
+| NFR2 | Public endpoint must resist abuse (input size limits, rate limits) | Implemented in code, not deployed (S2, S3) |
 | NFR3 | Backend must stay responsive while waiting on Groq | Not met (B5) |
 | NFR4 | Reasonable first-response time; cold start handled with a clear message | Not met (~32 s cold start observed on `/health`; no timeout or hint) |
 | NFR5 | Local development works with config, not code edits | Not met (B1) |
@@ -104,8 +104,8 @@ Recorded, not decided. Do not guess these in code.
 | D1 | Should chats stay browser-only, or do we want accounts and server storage later? |
 | D2 | Should answers stream token by token? |
 | D3 | Should `/docs` and `/redoc` be public in production? |
-| D4 | What rate limit and input size limits are acceptable (per IP, per minute, max characters, max messages)? |
-| D5 | How much chat history should be sent to the model (trim by message count or tokens)? |
+| D4 | What rate limit and input size limits are acceptable? Defaults in code, awaiting owner confirmation: 5/minute and 40/day per IP, 8,000 characters per message |
+| D5 | How much chat history should be sent to the model? Default in code, awaiting owner confirmation: newest 20 messages, 12,000 characters |
 | D6 | Which Groq model and `max_tokens` value? Now `openai/gpt-oss-120b` at 2048 (forced by B8). Stay on the free tier, or pay for higher limits? |
 | D7 | Should off-topic refusal stay strict, or allow nearby topics (e.g. shell basics, CI, SSH keys)? |
 | D8 | Should code blocks follow the light theme? |

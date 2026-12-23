@@ -17,7 +17,9 @@ load_dotenv()
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from slowapi.errors import RateLimitExceeded
 
+from app.rate_limit import limiter, rate_limit_handler
 from app.routes import chat as chat_router
 
 # ── App instance ──────────────────────────────────────────────────────────────
@@ -32,6 +34,11 @@ app = FastAPI(
     docs_url="/docs",       # Swagger UI  → http://localhost:8000/docs
     redoc_url="/redoc",     # ReDoc UI    → http://localhost:8000/redoc
 )
+
+# ── Rate limiting ─────────────────────────────────────────────────────────────
+
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, rate_limit_handler)
 
 # ── CORS ──────────────────────────────────────────────────────────────────────
 # Allow the Vite dev server to call the backend during development.

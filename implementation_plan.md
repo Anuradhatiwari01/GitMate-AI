@@ -57,19 +57,19 @@ Goal: the public endpoint cannot be easily misused with the owner's Groq key.
 - **Priority:** P-High · **Fixes:** S1 · **Depends on:** none (tests: P3-1)
 - **Description:** Change `Message.role` to `Literal["user", "assistant"]`.
 - **Acceptance:** `system` role → 422; frontend unaffected.
-- **Status:** Not started
+- **Status:** Done in code 2026-12-23 (not deployed)
 
 ### P1-2 — Input limits
 - **Priority:** P-High · **Fixes:** S2 · **Depends on:** decision D4
 - **Description:** Max characters per message, max messages per request, strip whitespace and reject empty.
 - **Acceptance:** oversize and whitespace-only requests → 422 with a clear message; normal chats unaffected; frontend shows the reason (needs P2-5).
-- **Status:** Not started
+- **Status:** Done in code 2026-12-23 (not deployed). Old history is trimmed, not rejected.
 
 ### P1-3 — Rate limiting
 - **Priority:** P-High · **Fixes:** S3 · **Depends on:** D4
 - **Description:** Per-IP limit on `/api/chat` (e.g. `slowapi`). Return 429 with a friendly message. Check how Render passes the client IP (proxy headers).
 - **Acceptance:** exceeding the limit → 429; frontend shows "too many requests" (P2-5).
-- **Status:** Not started
+- **Status:** Done in code 2026-12-23 (not deployed). Client IP header to be checked on Render.
 
 ### P1-4 — Generic client error messages
 - **Priority:** P-Med · **Fixes:** S4 · **Depends on:** none
@@ -136,7 +136,7 @@ Can start in parallel with Phase 1. Each fix above should ship with its regressi
 - **Priority:** P-High · **Depends on:** none
 - **Description:** pytest + TestClient with Groq mocked, covering the cases in [testing.md §4.1](testing.md).
 - **Acceptance:** `pytest` passes locally; no network calls.
-- **Status:** Not started
+- **Status:** Started 2026-12-23: `/api/chat` route, input and rate-limit tests. Service, CORS origin and `/health` tests missing.
 
 ### P3-2 — Frontend Vitest suite
 - **Priority:** P-Med · **Depends on:** none
