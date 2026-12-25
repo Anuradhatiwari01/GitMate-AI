@@ -68,7 +68,7 @@ Success metrics: **not defined yet** (open decision D10).
 | ID | Requirement | Status |
 |---|---|---|
 | NFR1 | Groq API key stays on the backend only | Existing (verified: frontend has no key) |
-| NFR2 | Public endpoint must resist abuse (input size limits, rate limits) | Implemented in code, not deployed (S2, S3) |
+| NFR2 | Public endpoint must resist abuse (input size limits, rate limits) | Implemented (S2, S3) |
 | NFR3 | Backend must stay responsive while waiting on Groq | Not met (B5) |
 | NFR4 | Reasonable first-response time; cold start handled with a clear message | Not met (~32 s cold start observed on `/health`; no timeout or hint) |
 | NFR5 | Local development works with config, not code edits | Not met (B1) |
