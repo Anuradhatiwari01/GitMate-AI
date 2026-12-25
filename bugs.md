@@ -3,7 +3,7 @@
 Bugs and issues found by inspecting the code on 2026-09-25.
 - **Fixed and deployed:** B8 (user confirmed production works).
 - **Fixed and on `main` (commit `a09857b`; live deploy not checked):** B2, B3, B4, B6, B7, B9.
-- **Fixed in code 2026-12-23, not deployed:** S1, S2, S3.
+- **Fixed and deployed (tested live 2026-12-25):** S1, S2, S3.
 - Everything else is open.
 
 How evidence is labeled:
@@ -42,7 +42,7 @@ Fix tasks are in [implementation_plan.md](implementation_plan.md).
 - **Effect:** `npm run dev` sends requests to the production backend, which rejects the localhost origin. A local backend is never used. Comments in `main.py:8` and `main.py:37-38` still say localhost is allowed.
 - **Repro:** run `npm run dev`, send a message → error bubble; browser console shows a CORS error.
 - **Also affects Vercel preview deployments (Verified 2026-09-25):** each branch/PR preview gets its own URL (e.g. `https://git-mate-<hash>-anuradha-tiwaris-projects.vercel.app`). The live backend rejected that origin's preflight with 400, so chat never works on preview links. The fix should allow a tight pattern for this project's preview URLs only.
-- **Note:** the root `README.md` (added 2026-09-25) tells users to set `VITE_BACKEND_URL` in `frontend/.env`. That has no effect until this bug is fixed.
+- **Note:** the root `README.md` tells users to edit both files by hand until this is fixed.
 - **Proposed fix:** read `VITE_BACKEND_URL` with a localhost fallback; read allowed origins from an env var (e.g. `ALLOWED_ORIGINS`, comma-separated) with the Vercel URL as default. Fix the comments. Task P0-1.
 
 ### B2 — Fenced code without a language renders as inline code · Medium · FIXED (on main)
@@ -85,20 +85,20 @@ Fix tasks are in [implementation_plan.md](implementation_plan.md).
 
 ## 2. Security issues (confirmed)
 
-### S1 — Clients can send `system` messages · Medium · FIXED in code 2026-12-23 (not deployed)
+### S1 — Clients can send `system` messages · Medium · FIXED (deployed, PR #2)
 - **File:** `backend/app/schemas/chat.py:16`
 - **Evidence (Verified):** a request with `role: "system"` passed validation and reached the AI service.
 - **Effect:** anyone calling the API can add their own system instructions and override the GitMate scope and safety rules, using the project's Groq key as a free general LLM.
 - **Fix:** only `user` and `assistant` are accepted; `system` → 422. Task P1-1.
 
-### S2 — No input size or count limits · Medium-High · FIXED in code 2026-12-23 (not deployed)
+### S2 — No input size or count limits · Medium-High · FIXED (deployed, PR #2)
 - **File:** `backend/app/schemas/chat.py:21-39`
 - **Evidence (Verified):** a 200,000-character message passed validation. There is no limit on number of messages. Whitespace-only content is accepted.
 - **Effect:** large requests cost Groq tokens or fail on the model context limit (then return a generic 503).
 - **Fix:** whitespace is stripped and empty content rejected; newest message over 8,000 characters → 422 with a clear message; older history is trimmed to 20 messages / 12,000 characters instead of rejected, so long chats keep working. Task P1-2.
 - **Remaining:** the raw request body size is not capped.
 
-### S3 — No rate limiting or authentication on a public endpoint · Medium · FIXED in code 2026-12-23 (not deployed)
+### S3 — No rate limiting or authentication on a public endpoint · Medium · FIXED (deployed, PR #2)
 - **Evidence (Code reading):** no middleware, no auth, no limiter. The endpoint uses the owner's Groq key.
 - **Effect:** anyone can script calls and use up the Groq quota; normal users then get 503 errors.
 - **Fix:** `slowapi`, 5/minute and 40/day per IP, → 429. IP comes from `CF-Connecting-IP`, not the fakeable `X-Forwarded-For`. Task P1-3.
@@ -156,7 +156,7 @@ Small sample. Not bugs yet; re-check with the full eval set (P3-3).
 - `backend/requirements.txt` is unpinned → production may install different versions than local.
 - Unused files: `frontend/src/components/CodeBlock.jsx`, `frontend/src/assets/hero.png`, `react.svg`, `vite.svg`, `frontend/public/icons.svg`.
 - `ChatWindow` docs list an `onOpenSidebar` prop that is passed but not used (`ChatPage.jsx:227`, `ChatWindow.jsx:44-64`).
-- `frontend/README.md` is the Vite template. A root `README.md` was added on 2026-09-25; its `VITE_BACKEND_URL` step does not work yet (B1), its clone command has a Markdown link inside a code block, and one heading is malformed (`##2.`).
+- `frontend/README.md` is the Vite template.
 - Two local virtualenvs (`backend/venv`, `backend/.venv`), both gitignored.
 - A stale local build (`frontend/dist`, Aug 12) has a ~994 KB JS bundle, mostly from the full Prism highlighter.
 - A new Groq client is created per request (small overhead).

@@ -1,138 +1,181 @@
-# 🤖 GitMate AI
+# GitMate AI
 
-**GitMate AI** is a specialized, full-stack AI assistant designed to help developers master Git and GitHub. It analyzes complex version control errors, generates precise Git commands, and explains concepts with simple, logical reasoning. 
+A full-stack AI assistant for Git and GitHub. Paste a Git error, describe what you want to do, or ask about a concept, and get a clear explanation with commands you can copy. It is instructed to warn you before commands that can destroy work, such as `git push --force`.
 
-Built to behave like a no-nonsense Git mentor, it prevents developers from blindly copying commands that could destroy their repositories by providing warnings for destructive actions like `--force` pushes.
+[![Live demo](https://img.shields.io/badge/demo-live-brightgreen)](https://git-mate-ai-phi.vercel.app)
+![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
+![Python](https://img.shields.io/badge/Python-3.11+-3776AB?logo=python&logoColor=white)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-3-06B6D4?logo=tailwindcss&logoColor=white)
 
-🌐 **Live Demo:** [GitMate AI - Live on Vercel](https://git-mate-ai-phi.vercel.app)
+**[Try it live](https://git-mate-ai-phi.vercel.app)** · [API docs](https://gitmate-ai.onrender.com/docs)
 
----
+> The first reply can take 30 seconds or more while the backend wakes up.
 
-## ⚡ Features
-* **Error Analysis:** Paste raw Git terminal errors and get plain-English explanations of what went wrong and how to fix it.
-* **Command Generation:** Ask for specific Git workflows and receive exact commands formatted in sleek, copyable terminal UI blocks.
-* **Contextual Memory:** Multi-session chat history persisted directly in the browser via `localStorage`.
-* **Markdown Rendering:** AI responses are formatted precisely with lists, bold text, and syntax-highlighted code blocks for maximum readability.
-* **Responsive UI:** A clean, modern interface inspired by professional AI tools like ChatGPT and Claude.
+![GitMate AI welcome screen](docs/screenshot.png)
 
-## 🛠️ Tech Stack
-**Frontend:**
-* React (Vite)
-* Tailwind CSS (Styling & Layout)
-* React-Markdown & React-Syntax-Highlighter (Response formatting)
-* Hosted on **Vercel**
+## Features
 
-**Backend:**
-* Python & FastAPI
-* Uvicorn (ASGI server)
-* Groq Cloud API (LLM Engine)
-* Hosted on **Render**
+| Feature | What it does |
+|---|---|
+| Error analysis | Explains a pasted Git error: what happened, why, and how to fix it |
+| Command generation | Turns a plain-language goal into Git commands, each with an explanation |
+| Concept help | Explains Git ideas with a definition, an analogy and an example |
+| Safety guidance | Prompted to flag destructive commands and suggest safer options |
+| Saved chats | Keeps multiple conversations in the browser, with no account needed |
+| Readable answers | Markdown, syntax highlighting, copy buttons and warning boxes |
+| Responsive UI | Light and dark themes, with a drawer sidebar on mobile |
 
----
+## Tech stack
 
-## 💻 Local Setup & Installation
+| Layer | Technology |
+|---|---|
+| Frontend | React 19, Vite, Tailwind CSS, react-markdown |
+| Backend | Python, FastAPI, Pydantic v2, Uvicorn |
+| AI | Groq API, `openai/gpt-oss-120b` |
+| Rate limiting | slowapi |
+| Testing and linting | pytest, oxlint |
+| Hosting | Vercel (frontend), Render (backend) |
 
-Follow these steps to run GitMate AI on your local machine.
+## Architecture
 
-### Prerequisites
-* Node.js (v18+)
-* Python (3.9+)
-* A [Groq Cloud](https://console.groq.com/) API Key
+```mermaid
+flowchart LR
+    U([User]) --> FE["React app<br/>Vercel"]
+    FE <--> LS[("localStorage<br/>chats and theme")]
+    FE -->|"POST /api/chat"| BE
 
-### 1. Clone the Repository
+    subgraph BE["FastAPI backend, Render"]
+        direction TB
+        V["Validate input"] --> R["Rate limit by IP"]
+        R --> T["Trim old history"]
+        T --> P["Add system prompt"]
+    end
+
+    BE --> G["Groq API<br/>gpt-oss-120b"]
+```
+
+### Design decisions
+
+- **The API key stays on the server.** The browser only talks to the backend.
+- **The backend stores no chats.** History lives in the browser, and each request sends the conversation for context.
+- **One module calls Groq.** Changing the AI provider means changing one file, `ai_service.py`.
+- **Long chats keep working.** Older messages are trimmed to fit the model's token limit instead of causing an error.
+- **The rate limit ignores `X-Forwarded-For`.** Clients can fake that header, so the limit uses the IP address set by Cloudflare.
+
+## API
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| `POST` | `/api/chat` | Send a conversation and get a reply |
+| `GET` | `/health` | Check that the server is running |
+| `GET` | `/docs` | Interactive API docs |
+
+```json
+// Request
+{ "messages": [{ "role": "user", "content": "What is git rebase?" }] }
+
+// Response
+{ "response": "**Git rebase** moves your commits..." }
+```
+
+| Protection | Limit | Response |
+|---|---|---|
+| Allowed roles | `user` and `assistant` only | `422` |
+| New message length | 8,000 characters | `422` |
+| Requests per IP | 5 per minute, 40 per day | `429` |
+| History sent to the model | Newest 20 messages, up to 12,000 characters | Older messages are dropped |
+
+If the AI service fails, the API returns `503` with a readable message.
+
+## Project structure
+
+```text
+backend/
+├── app/
+│   ├── main.py             App setup, CORS, health check
+│   ├── rate_limit.py       Per-IP rate limit
+│   ├── routes/chat.py      POST /api/chat
+│   ├── schemas/chat.py     Request and response models
+│   ├── services/           Groq API calls and error handling
+│   └── prompts/            System prompt
+└── tests/                  API tests
+frontend/
+└── src/
+    ├── pages/              Chat state and send logic
+    ├── components/         Chat window, messages, input, sidebar
+    ├── hooks/              Saved chats and theme
+    └── services/           Backend API calls
+```
+
+## Run locally
+
+You need Node.js 20.19+ or 22.12+, Python 3.11+, and a free [Groq API key](https://console.groq.com/keys).
+
+**1. Clone the project**
+
 ```bash
-git clone [https://github.com/Anuradhatiwari01/GitMate-AI.git](https://github.com/Anuradhatiwari01/GitMate-AI.git)
+git clone https://github.com/Anuradhatiwari01/GitMate-AI.git
 cd GitMate-AI
 ```
 
-# Project Setup Guide
+**2. Point the app at your machine**
 
-##2. Backend Setup (FastAPI)
+The code currently uses the live URLs, so change these two values. Don't commit them.
 
-Navigate to the `backend` directory, create a virtual environment, and install the dependencies.
+| File | Change |
+|---|---|
+| `frontend/src/services/chatApi.js` | Set `BACKEND_URL` to `'http://localhost:8000'` |
+| `backend/app/main.py` | Add `"http://localhost:5173"` to `ALLOWED_ORIGINS` |
+
+**3. Start the backend**
 
 ```bash
 cd backend
 python -m venv venv
-```
-
-### Activate the virtual environment
-
-**Windows:**
-
-```bash
-venv\Scripts\activate
-```
-
-**Linux/macOS:**
-
-```bash
-source venv/bin/activate
-```
-
-Install the required dependencies:
-
-```bash
+venv\Scripts\activate          # macOS/Linux: source venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### Environment Variables
-
-Create a `.env` file inside the `backend` folder and add your Groq API key:
+Create `backend/.env`:
 
 ```env
 GROQ_API_KEY=your_groq_api_key_here
 ```
 
-### Run the Backend Server
-
 ```bash
-uvicorn app.main:app --reload --port 8000
+uvicorn app.main:app --reload
 ```
 
-The backend server will be available at:
-
-```text
-http://localhost:8000
-```
-
----
-
-## 3. Frontend Setup (React/Vite)
-
-Open a **new terminal**, navigate to the `frontend` directory, and install the Node modules.
+**4. Start the frontend** in a second terminal
 
 ```bash
 cd frontend
 npm install
-```
-
-### Environment Variables
-
-Create a `.env` file inside the `frontend` folder to connect it to the local backend:
-
-```env
-VITE_BACKEND_URL=http://localhost:8000
-```
-
-### Start the Vite Development Server
-
-```bash
 npm run dev
 ```
 
-The frontend will be available at the URL shown in your terminal, usually:
+Open http://localhost:5173.
 
-```text
-http://localhost:5173
+## Tests
+
+The backend tests cover validation, input limits, history trimming, rate limiting and error responses. The AI call is mocked, so they need no API key.
+
+```bash
+cd backend
+pip install -r requirements-dev.txt
+python -m pytest
 ```
 
----
+## Roadmap
+
+- [ ] Set the backend URL and CORS origins through environment variables
+- [ ] Run tests automatically with GitHub Actions
+- [ ] Add frontend tests
+- [ ] Make the Groq call non-blocking
+
+More detail: [Architecture](ARCHITECTURE.md) · [Features](FEATURES.md) · [Known issues](bugs.md) · [Full plan](implementation_plan.md)
 
 ## Author
 
-**Anuradha Tiwari**
-
-* Student, Sitare University | B.Tech Computer Science
-* Full Stack Software Developer | AI Agent Developer
-
+**Anuradha Tiwari**, B.Tech Computer Science student at Sitare University · [GitHub](https://github.com/Anuradhatiwari01)

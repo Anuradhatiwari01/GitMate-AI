@@ -1,9 +1,9 @@
 # STATUS — GitMate AI
 
-**Last updated:** 2026-12-23 (session 3: expired Groq key replaced, S1–S3 fixed in code)
+**Last updated:** 2026-12-25 (session 3: Groq key replaced, S1–S3 deployed, README rewritten)
 
 ## Stage
-**Deployed beta / MVP.** The live site works (the user confirmed after PR #1). It is **not production-hardened**: few automated tests, abuse protection not deployed yet, and local development is broken.
+**Deployed beta / MVP.** The live site works (the user confirmed after PR #1). It is **not production-hardened**: few automated tests, no accounts, and local development is broken.
 
 Live: frontend https://git-mate-ai-phi.vercel.app · backend https://gitmate-ai.onrender.com.
 
@@ -47,7 +47,7 @@ Full list: [FEATURES.md](FEATURES.md).
 AI behavior still open: A1 (format label leaks), A2 (destructive commands without ⚠️ block — seen twice), A4 (ambiguous questions: assumption not stated).
 
 ## Security concerns
-S1, S2, S3 fixed in code 2026-12-23, **not deployed** · S4 error text leaks setup hint (visible in the UI since the B4 fix, if the key is ever missing) · S5 public `/docs` (decision) · S6 unneeded `allow_credentials`.
+S1, S2, S3 fixed, deployed and tested live 2026-12-25 (PR #2) · S4 error text leaks setup hint (visible in the UI since the B4 fix, if the key is ever missing) · S5 public `/docs` (decision) · S6 unneeded `allow_credentials`.
 
 ## Testing status
 10 backend tests pass (`backend/tests/test_chat.py`, Groq mocked, 2026-12-23). No CI. `oxlint` and `npm run build` pass. Manual checks this session: model switch (4 real requests), frontend fixes in the browser with a mocked backend, and a 22-request intent eval for B9. See [testing.md](testing.md).
@@ -61,7 +61,7 @@ S1, S2, S3 fixed in code 2026-12-23, **not deployed** · S4 error text leaks set
 
 **Completed (2026-12-23)**
 - Expired `GROQ_API_KEY` replaced on Render and locally by the owner; live chat confirmed working.
-- P1-1, P1-2, P1-3 in code (S1–S3), P3-1 started. Not deployed.
+- P1-1, P1-2, P1-3 in code (S1–S3), P3-1 started. Deployed via PR #2.
 
 **Pending** — everything else in [implementation_plan.md](implementation_plan.md).
 
@@ -69,8 +69,8 @@ S1, S2, S3 fixed in code 2026-12-23, **not deployed** · S4 error text leaks set
 Phase 0 (Development environment).
 
 ## Next recommended task
-1. **Deploy S1–S3**, then check that the rate limit is per visitor (hit it on one network, then try from another).
-2. **P0-1** — config-driven URL and CORS, including Vercel preview URLs (fixes B1; makes the README's local setup true).
+1. **Check that the rate limit is per visitor** (hit it on one network, then try from another).
+2. **P0-1** — config-driven URL and CORS, including Vercel preview URLs (fixes B1; removes the manual edits from the README setup).
 3. Confirm the limits in D4 and D5, and check the real Groq quota: its page appeared to show 10 requests/min and 100/day for this model on 2026-12-23, lower than the numbers above.
 4. Fix A2 in the prompt (require the ⚠️ block even in "Related commands") and A4 (state the assumption for ambiguous questions).
 

@@ -20,7 +20,7 @@ Bug IDs point to [bugs.md](bugs.md). Task IDs point to [implementation_plan.md](
 | `GET /health` | Implemented | `backend/app/main.py:58-61` | Verified 200 locally and in production. |
 | Swagger `/docs`, ReDoc `/redoc` | Implemented | `main.py:32-33` | Public in production (S5). |
 | CORS | Partial | `main.py:40-50` | Only `https://git-mate-ai-phi.vercel.app`. Localhost rejected (B1). |
-| Rate limiting | Implemented (not deployed) | `backend/app/rate_limit.py` | 5/minute and 40/day per IP, in memory. No auth. |
+| Rate limiting | Implemented | `backend/app/rate_limit.py` | 5/minute and 40/day per IP, in memory. No auth. |
 
 ## AI behavior (system prompt)
 All of these are instructions in `backend/app/prompts/gitmate_prompt.py`. Nothing in code enforces or tests them.
